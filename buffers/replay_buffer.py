@@ -50,8 +50,11 @@ class SequenceReplayBuffer:
         aux_gt: np.ndarray,
         done: bool,
         expert_action: np.ndarray | None = None,
+        final_obs: tuple | None = None,
     ) -> None:
         """Append one transition step (obs_t, a_t, r_t, c_t, aux_gt_t, done_t, a_expert_t)."""
+        if done and final_obs is None:
+            raise ValueError("A terminal transition requires its actual final observation")
         self.imgs[self.ptr] = img.astype(np.uint8)
         self.vecs[self.ptr] = vec.astype(np.float32)
         self.actions[self.ptr] = action.astype(np.float32)
@@ -66,6 +69,12 @@ class SequenceReplayBuffer:
         self.size = min(self.size + 1, self.capacity)
 
         if done:
+            # Extra observation-only slot belongs to the old episode. A valid
+            # window can only use it as its last observation, never as an action.
+            self.imgs[self.ptr], self.vecs[self.ptr], self.aux_gts[self.ptr] = final_obs
+            self.episode_ids[self.ptr] = self.current_ep_id
+            self.ptr = (self.ptr + 1) % self.capacity
+            self.size = min(self.size + 1, self.capacity)
             self.current_ep_id += 1
 
     def __len__(self) -> int:
@@ -84,58 +93,10 @@ class SequenceReplayBuffer:
         hazard-active states (same-lane blocking obstacle, red stop line, or high risk cost > 0.20) so
         multi-map empty-road frames never dilute obstacle-overtaking or stop-line braking gradients!
         """
-        if self.size <= horizon + 2:
-            raise ValueError(f"Not enough samples in buffer ({self.size}) for horizon={horizon}.")
-
-        upper = self.size - horizon - 1
-
-        def _is_valid(idx: int) -> bool:
-            if self.size == self.capacity and (idx < self.ptr <= idx + horizon + 1):
-                return False
-            ep_start = self.episode_ids[idx]
-            if ep_start < 0 or ep_start != self.episode_ids[idx + horizon]:
-                return False
-            if np.any(self.dones[idx : idx + horizon - 1]):
-                return False
-            return True
-
-        valid_starts = []
-        # 1. Hazard-prioritized half (blocking obstacle / red stop line / high risk)
-        n_haz_target = int(round(batch_size * hazard_frac))
-        if n_haz_target > 0:
-            haz_mask = (self.aux_gts[:upper, 5] > 0.5) | (self.costs[:upper] > 0.20)
-            haz_pool = np.flatnonzero(haz_mask)
-            if haz_pool.size > 0:
-                picks = haz_pool[np.random.randint(0, haz_pool.size, size=min(haz_pool.size * 2, n_haz_target * 4))]
-                for idx in picks:
-                    if _is_valid(int(idx)):
-                        valid_starts.append(int(idx))
-                        if len(valid_starts) >= n_haz_target:
-                            break
-
-        # 2. Uniform half across all multi-map cruising & cornering states
-        max_attempts = batch_size * 25
-        attempts = 0
-        while len(valid_starts) < batch_size and attempts < max_attempts:
-            cand = np.random.randint(0, upper, size=batch_size * 2)
-            attempts += batch_size * 2
-            for idx in cand:
-                if _is_valid(int(idx)):
-                    valid_starts.append(int(idx))
-                    if len(valid_starts) >= batch_size:
-                        break
-
-        if len(valid_starts) < batch_size:
-            # Fallback for very short episodes during early debugging
-            fallback = np.random.randint(0, max(1, upper), size=batch_size - len(valid_starts))
-            valid_starts.extend(fallback.tolist())
-
-        starts = np.asarray(valid_starts[:batch_size], dtype=np.int64)
-        obs_offsets = np.arange(horizon + 1, dtype=np.int64)[None, :]  # (1, H+1)
-        act_offsets = np.arange(horizon, dtype=np.int64)[None, :]      # (1, H)
-
-        obs_idx = starts[:, None] + obs_offsets
-        act_idx = starts[:, None] + act_offsets
+        hazards = (self.aux_gts[:self.size, 5] > 0.5) | (self.costs[:self.size] > 0.20)
+        obs_idx = sample_windows(self.episode_ids, self.size, self.ptr, hazards,
+                                 horizon, batch_size, hazard_frac)
+        act_idx = obs_idx[:, :-1]
 
         # Return shape: time-first (T, B, ...) to match TD-MPC2 rollout loops
         imgs = torch.from_numpy(self.imgs[obs_idx]).permute(1, 0, 2, 3, 4).to(device=device, dtype=torch.float32) / 255.0
@@ -157,3 +118,20 @@ class SequenceReplayBuffer:
             "aux_gts": aux_gts,               # (H+1, B, aux_dim)
             "dones": dones,                   # (H, B, 1)
         }
+
+def sample_windows(episodes, size, ptr, hazards, horizon, batch_size, hazard_frac):
+    """Select H actions and H+1 observations in chronological ring order."""
+    if not 0 < horizon < size or not 0 <= hazard_frac <= 1:
+        raise ValueError("Invalid horizon, replay size or hazard fraction")
+    order = (np.arange(size) + ptr) % size
+    ids = episodes[order]
+    valid = np.flatnonzero(ids[:-horizon] == ids[horizon:])
+    if not valid.size:
+        raise ValueError("No complete sequence available within one episode")
+    counts = np.r_[0, np.cumsum(hazards[order])]
+    risky = valid[counts[valid + horizon] > counts[valid]]
+    n = round(batch_size * hazard_frac) if risky.size else 0
+    starts = np.random.choice(valid, batch_size)
+    if n:
+        starts[:n] = np.random.choice(risky, n)
+    return order[starts[:, None] + np.arange(horizon + 1)]

@@ -1,0 +1,471 @@
+[
+  {
+    "name": "UNSEEN_Montreal_ObsTag",
+    "map_name": "Montreal_loop",
+    "unseen": true,
+    "mode": "policy",
+    "n_eps": 3,
+    "succ_pct": 33.3,
+    "mean_laps": 0.7,
+    "max_laps": 1.45,
+    "mean_dist": 6.96,
+    "coll_pct": 66.7,
+    "off_pct": 0.0,
+    "sv_pct": 0.0,
+    "mean_ot": 3.0,
+    "mean_red_stops2s": 0.0,
+    "mean_tag_stops2s": 1.33,
+    "all_tags_seen": [
+      1,
+      6,
+      8,
+      95
+    ],
+    "avg_at_ms": 4.24,
+    "elapsed_s": 116.4,
+    "episodes": [
+      {
+        "ep": 0,
+        "steps": 118,
+        "laps": 0.09,
+        "dist_m": 1.03,
+        "ot": 0,
+        "red_stops2s": 0,
+        "tag_stops2s": 1,
+        "signs_seen": [
+          1
+        ],
+        "coll": 1,
+        "off": 0,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 4.4
+      },
+      {
+        "ep": 1,
+        "steps": 1100,
+        "laps": 1.45,
+        "dist_m": 14.21,
+        "ot": 7,
+        "red_stops2s": 0,
+        "tag_stops2s": 2,
+        "signs_seen": [
+          1,
+          6,
+          8,
+          95
+        ],
+        "coll": 0,
+        "off": 0,
+        "sv": 0,
+        "ok": 1,
+        "avg_at_ms": 4.56
+      },
+      {
+        "ep": 2,
+        "steps": 439,
+        "laps": 0.56,
+        "dist_m": 5.64,
+        "ot": 2,
+        "red_stops2s": 0,
+        "tag_stops2s": 1,
+        "signs_seen": [
+          1,
+          6,
+          8
+        ],
+        "coll": 1,
+        "off": 0,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 3.77
+      }
+    ]
+  },
+  {
+    "name": "UNSEEN_ETH_Large_ObsTag",
+    "map_name": "ETH_large_loop",
+    "unseen": true,
+    "mode": "policy",
+    "n_eps": 3,
+    "succ_pct": 66.7,
+    "mean_laps": 1.12,
+    "max_laps": 1.58,
+    "mean_dist": 9.25,
+    "coll_pct": 33.3,
+    "off_pct": 0.0,
+    "sv_pct": 0.0,
+    "mean_ot": 2.33,
+    "mean_red_stops2s": 0.0,
+    "mean_tag_stops2s": 1.0,
+    "all_tags_seen": [
+      1,
+      8,
+      95
+    ],
+    "avg_at_ms": 5.88,
+    "elapsed_s": 144.5,
+    "episodes": [
+      {
+        "ep": 0,
+        "steps": 1000,
+        "laps": 1.58,
+        "dist_m": 13.13,
+        "ot": 4,
+        "red_stops2s": 0,
+        "tag_stops2s": 1,
+        "signs_seen": [
+          1,
+          8,
+          95
+        ],
+        "coll": 0,
+        "off": 0,
+        "sv": 0,
+        "ok": 1,
+        "avg_at_ms": 6.67
+      },
+      {
+        "ep": 1,
+        "steps": 125,
+        "laps": 0.23,
+        "dist_m": 1.66,
+        "ot": 0,
+        "red_stops2s": 0,
+        "tag_stops2s": 0,
+        "signs_seen": [],
+        "coll": 1,
+        "off": 0,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 4.12
+      },
+      {
+        "ep": 2,
+        "steps": 1000,
+        "laps": 1.54,
+        "dist_m": 12.95,
+        "ot": 3,
+        "red_stops2s": 0,
+        "tag_stops2s": 2,
+        "signs_seen": [
+          1,
+          8,
+          95
+        ],
+        "coll": 0,
+        "off": 0,
+        "sv": 0,
+        "ok": 1,
+        "avg_at_ms": 6.84
+      }
+    ]
+  },
+  {
+    "name": "UNSEEN_small_loop_ObsTag",
+    "map_name": "small_loop",
+    "unseen": true,
+    "mode": "policy",
+    "n_eps": 3,
+    "succ_pct": 0.0,
+    "mean_laps": 0.25,
+    "max_laps": 0.35,
+    "mean_dist": 1.0,
+    "coll_pct": 66.7,
+    "off_pct": 33.3,
+    "sv_pct": 0.0,
+    "mean_ot": 0.0,
+    "mean_red_stops2s": 0.0,
+    "mean_tag_stops2s": 0.0,
+    "all_tags_seen": [],
+    "avg_at_ms": 5.94,
+    "elapsed_s": 19.6,
+    "episodes": [
+      {
+        "ep": 0,
+        "steps": 109,
+        "laps": 0.35,
+        "dist_m": 1.38,
+        "ot": 0,
+        "red_stops2s": 0,
+        "tag_stops2s": 0,
+        "signs_seen": [],
+        "coll": 1,
+        "off": 0,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 4.63
+      },
+      {
+        "ep": 1,
+        "steps": 107,
+        "laps": 0.35,
+        "dist_m": 1.38,
+        "ot": 0,
+        "red_stops2s": 0,
+        "tag_stops2s": 0,
+        "signs_seen": [],
+        "coll": 1,
+        "off": 0,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 5.02
+      },
+      {
+        "ep": 2,
+        "steps": 21,
+        "laps": 0.05,
+        "dist_m": 0.23,
+        "ot": 0,
+        "red_stops2s": 0,
+        "tag_stops2s": 0,
+        "signs_seen": [],
+        "coll": 0,
+        "off": 1,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 8.18
+      }
+    ]
+  },
+  {
+    "name": "UNSEEN_Caltech_ObsTag",
+    "map_name": "Caltech_loop01",
+    "unseen": true,
+    "mode": "policy",
+    "n_eps": 3,
+    "succ_pct": 0.0,
+    "mean_laps": 0.32,
+    "max_laps": 0.43,
+    "mean_dist": 1.7,
+    "coll_pct": 100.0,
+    "off_pct": 0.0,
+    "sv_pct": 0.0,
+    "mean_ot": 0.0,
+    "mean_red_stops2s": 0.0,
+    "mean_tag_stops2s": 0.67,
+    "all_tags_seen": [
+      1,
+      8
+    ],
+    "avg_at_ms": 6.51,
+    "elapsed_s": 35.9,
+    "episodes": [
+      {
+        "ep": 0,
+        "steps": 68,
+        "laps": 0.15,
+        "dist_m": 0.85,
+        "ot": 0,
+        "red_stops2s": 0,
+        "tag_stops2s": 0,
+        "signs_seen": [
+          8
+        ],
+        "coll": 1,
+        "off": 0,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 6.61
+      },
+      {
+        "ep": 1,
+        "steps": 194,
+        "laps": 0.43,
+        "dist_m": 2.25,
+        "ot": 0,
+        "red_stops2s": 0,
+        "tag_stops2s": 1,
+        "signs_seen": [
+          1,
+          8
+        ],
+        "coll": 1,
+        "off": 0,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 6.76
+      },
+      {
+        "ep": 2,
+        "steps": 179,
+        "laps": 0.37,
+        "dist_m": 2.0,
+        "ot": 0,
+        "red_stops2s": 0,
+        "tag_stops2s": 1,
+        "signs_seen": [
+          1
+        ],
+        "coll": 1,
+        "off": 0,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 6.17
+      }
+    ]
+  },
+  {
+    "name": "TOWN_udem1_RedLine_ObsTag",
+    "map_name": "udem1_empty",
+    "unseen": false,
+    "mode": "policy",
+    "n_eps": 3,
+    "succ_pct": 0.0,
+    "mean_laps": 0.43,
+    "max_laps": 0.5,
+    "mean_dist": 8.4,
+    "coll_pct": 0.0,
+    "off_pct": 66.7,
+    "sv_pct": 66.7,
+    "mean_ot": 2.0,
+    "mean_red_stops2s": 2.67,
+    "mean_tag_stops2s": 0.0,
+    "all_tags_seen": [
+      1,
+      8,
+      95
+    ],
+    "avg_at_ms": 6.42,
+    "elapsed_s": 169.3,
+    "episodes": [
+      {
+        "ep": 0,
+        "steps": 1000,
+        "laps": 0.44,
+        "dist_m": 11.93,
+        "ot": 2,
+        "red_stops2s": 4,
+        "tag_stops2s": 0,
+        "signs_seen": [
+          1,
+          95
+        ],
+        "coll": 0,
+        "off": 0,
+        "sv": 1,
+        "ok": 0,
+        "avg_at_ms": 5.62
+      },
+      {
+        "ep": 1,
+        "steps": 447,
+        "laps": 0.5,
+        "dist_m": 5.12,
+        "ot": 2,
+        "red_stops2s": 1,
+        "tag_stops2s": 0,
+        "signs_seen": [
+          8,
+          95
+        ],
+        "coll": 0,
+        "off": 1,
+        "sv": 1,
+        "ok": 0,
+        "avg_at_ms": 6.76
+      },
+      {
+        "ep": 2,
+        "steps": 704,
+        "laps": 0.35,
+        "dist_m": 8.14,
+        "ot": 2,
+        "red_stops2s": 3,
+        "tag_stops2s": 0,
+        "signs_seen": [
+          1,
+          8,
+          95
+        ],
+        "coll": 0,
+        "off": 1,
+        "sv": 0,
+        "ok": 0,
+        "avg_at_ms": 6.87
+      }
+    ]
+  },
+  {
+    "name": "TOWN_4way_RedLine_ObsTag",
+    "map_name": "4way",
+    "unseen": false,
+    "mode": "policy",
+    "n_eps": 3,
+    "succ_pct": 0.0,
+    "mean_laps": 1.28,
+    "max_laps": 1.75,
+    "mean_dist": 8.83,
+    "coll_pct": 0.0,
+    "off_pct": 33.3,
+    "sv_pct": 100.0,
+    "mean_ot": 1.0,
+    "mean_red_stops2s": 4.0,
+    "mean_tag_stops2s": 0.67,
+    "all_tags_seen": [
+      1,
+      8,
+      95
+    ],
+    "avg_at_ms": 4.2,
+    "elapsed_s": 150.5,
+    "episodes": [
+      {
+        "ep": 0,
+        "steps": 1000,
+        "laps": 1.71,
+        "dist_m": 11.28,
+        "ot": 1,
+        "red_stops2s": 6,
+        "tag_stops2s": 1,
+        "signs_seen": [
+          1,
+          8,
+          95
+        ],
+        "coll": 0,
+        "off": 0,
+        "sv": 1,
+        "ok": 0,
+        "avg_at_ms": 4.33
+      },
+      {
+        "ep": 1,
+        "steps": 273,
+        "laps": 0.37,
+        "dist_m": 3.31,
+        "ot": 2,
+        "red_stops2s": 0,
+        "tag_stops2s": 1,
+        "signs_seen": [
+          1,
+          95
+        ],
+        "coll": 0,
+        "off": 1,
+        "sv": 1,
+        "ok": 0,
+        "avg_at_ms": 4.33
+      },
+      {
+        "ep": 2,
+        "steps": 1000,
+        "laps": 1.75,
+        "dist_m": 11.9,
+        "ot": 0,
+        "red_stops2s": 6,
+        "tag_stops2s": 0,
+        "signs_seen": [
+          1,
+          8,
+          95
+        ],
+        "coll": 0,
+        "off": 0,
+        "sv": 1,
+        "ok": 0,
+        "avg_at_ms": 3.95
+      }
+    ]
+  }
+]

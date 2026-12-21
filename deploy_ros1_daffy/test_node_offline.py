@@ -2,7 +2,7 @@
 """Offline unit test & latency benchmark for RiskTDMPC2DriverNode + AprilTag (tag36h11) perception.
 
 Verifies:
-  1. Loading real v8.1 (128x128) checkpoint (runs/v81_m4/hires_mppi/best.pt)
+  1. Loading real v8.2 (128x128) checkpoint (weights/v82_hires_overlay_128.pt)
   2. JPEG CompressedImage decoding -> 4-frame (12, 128, 128) RGB buffer + full-res 640x480 AprilTag scan
   3. Full Risk-Aware MPPI (`mppi`) & fast Policy Prior (`policy`) inference latency + AprilTag latency
   4. Real tag36h11 AprilTag recognition + official apriltagsDB.yaml lookup + 3D PnP distance + LED + rule arbiter:
@@ -172,7 +172,7 @@ def main() -> None:
     red_jpg = make_fake_jpeg(with_red_line=True)
 
     for mode in ("mppi", "policy"):
-        print(f"\n=== Testing RiskTDMPC2DriverNode (v8.1 128x128 + AprilTag) in mode='{mode}' ===")
+        print(f"\n=== Testing RiskTDMPC2DriverNode (v8.2 128x128 + AprilTag) in mode='{mode}' ===")
         published = install_mock_ros(
             {
                 "~veh": "db21m",
@@ -212,7 +212,7 @@ def main() -> None:
         mean_at = float(np.mean(at_lat[1:]))
         print(
             f"  Normal driving ({mode}, CPU): infer={mean_ms:.2f} ms + apriltag={mean_at:.2f} ms "
-            f"(total={mean_ms+mean_at:.2f} ms, {1000.0/(mean_ms+mean_at):.1f} Hz) | "
+            f"(two components={mean_ms+mean_at:.2f} ms) | "
             f"last cmd=(v={published['cmds'][-1][0]:.3f} m/s, w={published['cmds'][-1][1]:.3f} rad/s)"
         )
 
@@ -255,9 +255,11 @@ def main() -> None:
             node.stop_cooldown = 0
             node.stop_completed_flag = 0.0
             completed = False
-            for _ in range(32):
+            for frame in range(1, 31):
                 node._cb_image(CompressedImage(data=red_jpg))
                 t = node._step_control_once()
+                assert published["cmds"][-1] == (0.0, 0.0)
+                assert t["stop_done"] == (frame == 30)
                 if t["stop_done"]:
                     completed = True
                     break
@@ -268,7 +270,16 @@ def main() -> None:
             t_wd = node._step_control_once()
             assert t_wd is not None and t_wd.get("watchdog_brake") is True
             assert published["cmds"][-1] == (0.0, 0.0)
-            print("  Camera watchdog E-brake: PASS (published v=0.0, omega=0.0 on stale frame)")
+            assert not node.prev_action.any()
+            original = node._infer_action
+            def delayed_inference(*args):
+                time.sleep(0.22)
+                return original(*args)
+            node._infer_action = delayed_inference
+            node._cb_image(CompressedImage(data=road_jpg))
+            assert node._step_control_once()["watchdog_brake"]
+            assert published["cmds"][-1] == (0.0, 0.0)
+            print("  Camera watchdog: PASS before and after inference")
 
     print("\nALL OFFLINE ROS1 + APRILTAG (tag36h11) NODE TESTS PASSED!")
 

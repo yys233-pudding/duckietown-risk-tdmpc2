@@ -30,6 +30,7 @@ import yaml
 
 logging.disable(logging.WARNING)
 
+from buffers.replay_buffer import sample_windows
 from envs import make_duckietown_env
 from envs.duckietown_risk_wrapper import PIDWarmstartPolicy
 from models import RiskAwareTDMPC2Agent
@@ -51,6 +52,8 @@ class LatentSequenceBuffer:
         self.hazards = np.zeros((capacity,), dtype=np.bool_)
         self.ptr = 0
         self.size = 0
+        self.episodes = np.full(capacity, -1, dtype=np.int64)
+        self.episode = 0
 
     def add(
         self,
@@ -61,8 +64,12 @@ class LatentSequenceBuffer:
         aux_gt: np.ndarray,
         done: bool,
         is_hazard: bool,
+        final_obs: tuple | None = None,
     ) -> None:
+        if done and final_obs is None:
+            raise ValueError("Missing terminal latent")
         idx = self.ptr
+        self.episodes[idx] = self.episode
         self.zs[idx] = z
         self.actions[idx] = action
         self.rewards[idx, 0] = reward
@@ -72,6 +79,13 @@ class LatentSequenceBuffer:
         self.hazards[idx] = is_hazard or (cost > 0.20) or bool(done)
         self.ptr = (self.ptr + 1) % self.capacity
         self.size = min(self.size + 1, self.capacity)
+
+        if done:
+            self.zs[self.ptr], self.aux_gts[self.ptr] = final_obs
+            self.episodes[self.ptr] = self.episode
+            self.episode += 1
+            self.ptr = (self.ptr + 1) % self.capacity
+            self.size = min(self.size + 1, self.capacity)
 
     def __len__(self) -> int:
         return self.size
@@ -83,43 +97,12 @@ class LatentSequenceBuffer:
         device: torch.device,
         hazard_frac: float = 0.55,
     ) -> Dict[str, torch.Tensor]:
-        max_start = self.size - horizon - 1
-        assert max_start > 10, f"Buffer too small ({self.size})"
-
-        # Find valid start indices (no episode boundary inside [i, i + H - 1])
-        valid = np.ones(max_start, dtype=np.bool_)
-        for offset in range(horizon - 1):
-            valid &= self.dones[offset : max_start + offset, 0] < 0.5
-        # Never cross circular write pointer when full
-        if self.size == self.capacity:
-            for offset in range(horizon + 1):
-                bad = (self.ptr - 1 - offset) % self.capacity
-                if bad < max_start:
-                    valid[bad] = False
-
-        valid_idx = np.nonzero(valid)[0]
-        # Hazard window: any step in [i, i + H) is hazardous (blocking obstacle, high cost, or terminal collision!)
-        haz_any = np.zeros(max_start, dtype=np.bool_)
-        for offset in range(horizon):
-            haz_any |= self.hazards[offset : max_start + offset]
-        haz_idx = np.nonzero(valid & haz_any)[0]
-
-        n_haz = int(batch_size * hazard_frac) if len(haz_idx) > 0 else 0
-        n_uni = batch_size - n_haz
-        parts = []
-        if n_haz > 0:
-            parts.append(np.random.choice(haz_idx, size=n_haz, replace=True))
-        if n_uni > 0:
-            parts.append(np.random.choice(valid_idx, size=n_uni, replace=True))
-        starts = np.concatenate(parts)
-
-        # Build (H+1, B, ...) and (H, B, ...)
-        z_seq = np.stack([self.zs[starts + t] for t in range(horizon + 1)], axis=0)
-        act_seq = np.stack([self.actions[starts + t] for t in range(horizon)], axis=0)
-        rew_seq = np.stack([self.rewards[starts + t] for t in range(horizon)], axis=0)
-        cost_seq = np.stack([self.costs[starts + t] for t in range(horizon)], axis=0)
-        aux_seq = np.stack([self.aux_gts[starts + t] for t in range(horizon + 1)], axis=0)
-        done_seq = np.stack([self.dones[starts + t] for t in range(horizon)], axis=0)
+        obs = sample_windows(self.episodes, self.size, self.ptr, self.hazards,
+                             horizon, batch_size, hazard_frac).T
+        act = obs[:-1]
+        z_seq, aux_seq = self.zs[obs], self.aux_gts[obs]
+        act_seq, rew_seq = self.actions[act], self.rewards[act]
+        cost_seq, done_seq = self.costs[act], self.dones[act]
 
         return {
             "zs": torch.as_tensor(z_seq, dtype=torch.float32, device=device),
@@ -246,7 +229,7 @@ def collect_regime_steps(
 
             next_img, next_vec, reward, cost, done, next_info = env.step(action)
             ep_steps += 1
-            trunc_done = done or (ep_steps >= ep_cap)
+            trunc_done = done or (ep_steps >= ep_cap) or collected + 1 == target_steps
             is_haz = bool(
                 gt.get("has_blocking_obs", False)
                 or gt.get("in_stop_zone", False)
@@ -262,6 +245,7 @@ def collect_regime_steps(
                 aux_gt=info["aux_gt"],
                 done=bool(trunc_done),
                 is_hazard=is_haz,
+                final_obs=(encode_obs(agent, next_img, next_vec), next_info["aux_gt"]) if trunc_done else None,
             )
             collected += 1
             if next_info["collision"]:
@@ -443,9 +427,11 @@ def run_obstacle_diagnostic(agent: RiskAwareTDMPC2Agent, cfg: Dict, tag: str) ->
 
 
 def main() -> None:
+    torch.set_num_threads(3)
     set_seed(42)
     t_all = time.perf_counter()
-    cfg = yaml.safe_load(open("/workspace/configs/v8_hires.yaml", "r", encoding="utf-8"))
+    cfg = yaml.safe_load(open("configs/v8_hires.yaml", "r", encoding="utf-8"))
+    cfg["env"]["sim_seed"] = 42
     # Calibrated Risk-Aware MPPI hyperparameters for 128x128 overtaking + curb safety
     cfg["mppi"]["max_std"] = 0.09
     cfg["mppi"]["w_mppi_risk"] = 6.0
@@ -454,14 +440,14 @@ def main() -> None:
     cfg["mppi"]["w_mppi_smooth_w"] = 0.45
     cfg["mppi"]["action_ema_alpha"] = 0.85
 
-    save_dir = Path("/workspace/runs/v81_m4/hires_mppi")
-    save_dir.mkdir(parents=True, exist_ok=True)
+    save_dir = Path("runs/repaired/v81")
+    save_dir.mkdir(parents=True, exist_ok=False)
     with open(save_dir / "config_v81.yaml", "w", encoding="utf-8") as f:
         yaml.safe_dump(cfg, f, sort_keys=False)
 
     device = torch.device("cpu")
     agent = RiskAwareTDMPC2Agent(cfg, device=device)
-    src_ckpt = "/workspace/runs/v8_m4/hires/latest.pt"
+    src_ckpt = "runs/v8_m4/hires/latest.pt"
     prev_step = agent.load(src_ckpt, reset_lagrange=False)
     print(f"[INFO] Loaded v8.0 128x128 checkpoint {src_ckpt} (step={prev_step})", flush=True)
 
@@ -588,7 +574,8 @@ def main() -> None:
         was_blk = is_blk
 
         is_haz = bool(gt.get("has_blocking_obs", False) or next_info["collision"] or next_info["off_road"])
-        buf.add(z=z, action=act, reward=float(reward), cost=float(cost), aux_gt=info["aux_gt"], done=bool(done), is_hazard=is_haz)
+        buf.add(z=z, action=act, reward=float(reward), cost=float(cost), aux_gt=info["aux_gt"], done=bool(done),
+                is_hazard=is_haz, final_obs=(encode_obs(agent, next_img, next_vec), next_info["aux_gt"]) if done else None)
 
         if s % 2 == 0:
             batch = buf.sample(batch_size=128, horizon=5, device=device, hazard_frac=0.55)
@@ -621,9 +608,8 @@ def main() -> None:
     for p in agent.model.parameters():
         p.requires_grad_(True)
     final_step = prev_step + 2200 + online_updates
-    agent.save(str(save_dir / "best.pt"), step=final_step)
     agent.save(str(save_dir / "latest.pt"), step=final_step)
-    print(f"\n[SAVED] {save_dir / 'best.pt'} (step={final_step}) in {time.perf_counter()-t_all:.1f}s total!", flush=True)
+    print(f"\n[SAVED] {save_dir / 'latest.pt'} (step={final_step}) in {time.perf_counter()-t_all:.1f}s total!", flush=True)
 
     run_obstacle_diagnostic(agent, cfg, tag="Final v8.1 After 3000 Q/Cost Updates")
 

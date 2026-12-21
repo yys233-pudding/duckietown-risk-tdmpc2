@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -17,7 +16,6 @@ import numpy as np
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FIG_DIR = os.path.join(REPO_ROOT, "figures")
-ARTIFACT_DIR = "/Users/smq/.gemini/antigravity/brain/28984fc4-2e60-4095-99b9-eed85a9752e3"
 
 plt.rcParams.update({
     "font.family": "sans-serif",
@@ -86,7 +84,7 @@ def main() -> None:
     ax.grid(True, axis="y", zorder=0)
     ax.legend(loc="upper right")
 
-    # --- Panel (b): Multi-Map & Strictly Held-Out UNSEEN Map Leap (v6.3 vs v7.0) ---
+    # --- Panel (b): Multi-Map & Historical v7.0 UNSEEN Map Leap (v6.3 vs v7.0) ---
     ax = axes[1]
     maps = [
         "ETHZ\nloop",
@@ -96,7 +94,7 @@ def main() -> None:
         "Montreal*\n(UNSEEN)",
         "Caltech*\n(UNSEEN)",
     ]
-    v63_dist = [1.4, 4.1, 4.2, 0.7, 0.0, 0.0]     # Montreal/Caltech N/A for v6.3 (show 0 bar for held-out v7 focus)
+    v63_dist = [1.4, 4.1, 4.2, 0.7, np.nan, np.nan]     # Montreal/Caltech N/A for v6.3 (show 0 bar for held-out v7 focus)
     v70_dist = [13.2, 13.2, 7.4, 13.6, 14.4, 14.0]
     v70_succ = ["75%", "100%", "50%", "100%", "100%", "100%"]
 
@@ -110,7 +108,7 @@ def main() -> None:
                   edgecolor="#222222", linewidth=0.7, label="v7.0 Multi-Map + DynRand", zorder=3)
     # Highlight strictly held-out unseen tracks region
     ax.axvline(2.55, color="#D55E00", linestyle=":", linewidth=1.2)
-    ax.text(4.3, 19.2, "Strictly Held-Out\nUnseen Tracks (12/12 = 100%)", ha="center", va="top",
+    ax.text(4.3, 19.2, "Historical v7.0\nEmpty tracks (12/12)", ha="center", va="top",
             fontsize=6.9, fontweight="bold", color="#00664B")
 
     for xi, vd in zip(x[:4], v63_dist[:4]):
@@ -162,16 +160,12 @@ def main() -> None:
     ax.grid(True, axis="x", zorder=0)
     ax.legend(loc="lower right", fontsize=7.0)
 
-    fig.suptitle("v6.3 Smooth-Flow & v7.0 Multi-Map + Dynamics-Randomized Zero-Shot Generalization",
+    fig.suptitle("v6.3 Smooth-Flow & v7.0 Multi-Map + Dynamics-Randomized Historical Results",
                  fontsize=11.8, fontweight="bold", y=0.97)
 
     for ext in ("png", "pdf"):
         out = os.path.join(FIG_DIR, f"fig4_smoothness_and_generalization.{ext}")
         fig.savefig(out, dpi=300)
-    shutil.copy2(
-        os.path.join(FIG_DIR, "fig4_smoothness_and_generalization.png"),
-        os.path.join(ARTIFACT_DIR, "fig4_smoothness_and_generalization.png"),
-    )
     plt.close(fig)
     print("Saved updated v7.0 fig4_smoothness_and_generalization.{png,pdf}")
 

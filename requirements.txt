@@ -6,3 +6,4 @@ imageio>=2.31.0
 imageio-ffmpeg>=0.4.9
 pyvirtualdisplay>=3.0
 pyglet==1.5.11
+matplotlib>=3.6

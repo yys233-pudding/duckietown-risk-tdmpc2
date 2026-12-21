@@ -167,7 +167,7 @@ class DuckietownRiskEnv:
         if isinstance(raw_maps, str):
             raw_maps = [m.strip() for m in raw_maps.split(",") if m.strip()]
         self.train_maps: List[str] = list(raw_maps) if raw_maps else [self.map_name]
-        self.domain_rand = bool(self.env_cfg["domain_rand"]) or (self.stage >= 4)
+        self.domain_rand = bool(self.env_cfg["domain_rand"])
         self.dynamics_rand = bool(self.env_cfg.get("dynamics_rand", False))
         self.randomize_obstacles = bool(self.env_cfg.get("randomize_obstacles", False))
         self._map_envs: Dict[str, Any] = {}
@@ -189,6 +189,7 @@ class DuckietownRiskEnv:
 
             self._map_envs[map_name] = DuckietownEnv(
                 map_name=map_name,
+                seed=self.env_cfg.get("sim_seed"),
                 domain_rand=self.domain_rand,
                 dynamics_rand=self.dynamics_rand,
                 camera_width=self.W,
@@ -652,7 +653,7 @@ class DuckietownRiskEnv:
 
         if active_stop_zone:
             self.stop_zone_frames += 1
-            if v <= self.stop_speed_thresh:
+            if v == 0.0 and omega == 0.0:
                 self.stop_timer += 1
                 stop_reward += float(self.rew_cfg["stop_hold_step_bonus"])
                 if self.stop_timer >= self.stop_hold_steps:
@@ -662,6 +663,7 @@ class DuckietownRiskEnv:
                     self.stop_timer = 0
                     self.stop_zone_frames = 0
             else:
+                self.stop_timer = 0
                 # Strong dense braking shaping; allow 3 frames of smooth slew-rate deceleration before charging cost
                 stop_reward -= float(self.rew_cfg.get("stop_move_penalty", 2.5)) * v
                 if self.stop_zone_frames > 3:

@@ -1,24 +1,13 @@
 #!/usr/bin/env python3
-"""Strict Multi-Map Zero-Shot Generalization Suite: Unseen Maps + Obstacles + Real 3D tag36h11 AprilTags + Red Stop-Lines.
-
-Tests a SINGLE v8.1 (128x128) checkpoint across 6 diverse maps (4 strictly unseen held-out maps + 2 red-line towns),
-mounting BOTH real obstacles AND real 3D tag36h11 traffic signs (STOP ID=1, DUCK-CROSSING ID=95, 4-WAY ID=8, ONEWAY ID=6)
-on EVERY map, with native 640x480 camera for AprilTag detection and 128x128 downsampled input for the neural network.
-
-Strict Episode PASS Criterion:
-  1. laps >= 1.00 (complete full 360-deg lap!)
-  2. coll == 0 (ZERO obstacle collisions!)
-  3. off  == 0 (ZERO off-road / white-curb breaches!)
-  4. sv   == 0 (ZERO red stop-line violations!)
-  5. Every encountered STOP sign (ID=1) / red stop-line executes a full 2.0s dead stop (v=0.00):
-     - On red-line maps (udem1_empty, 4way): red_stops2s >= 1 and sv == 0
-     - On unseen loops: apriltag_stops2s >= 1 (stopped 2.0s at 3D STOP sign ID=1!)
-  6. Real obstacle overtaking (ot >= 1) when an obstacle blocks ego's lane.
+"""ObsTag v2. Require one winding, one geometric pass, a tag hold,
+a red hold in towns, no collision, off-road, red violation or unfinished hold.
+A completed hold is measured in command frames, not physical wheel velocity.
 """
-
 from __future__ import annotations
 
 import argparse
+import hashlib
+from scripts.benchmark_metrics import passes, PassCounter
 import json
 import logging
 import math
@@ -165,6 +154,7 @@ def run_map_benchmark(
     n_eps: int,
     out_dir: Path,
     seed: int = 300,
+    video: bool = False,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     name = spec["name"]
@@ -190,8 +180,10 @@ def run_map_benchmark(
     env.W = int(cfg_model["env"]["camera_width"])
     env.H = int(cfg_model["env"]["camera_height"])
 
+    set_seed(seed)
     agent = RiskAwareTDMPC2Agent(cfg_model, device=device)
     agent.load(ckpt_path)
+    agent.model.eval()
 
     detector = AprilTagSignDetector(
         db_path=str(Path(__file__).resolve().parent.parent / "configs" / "apriltagsDB.yaml"),
@@ -215,6 +207,7 @@ def run_map_benchmark(
 
     for ep in range(n_eps):
         set_seed(seed + ep * 41)
+        env.base_env.seed(seed + ep * 41)
         for _ in range(30):
             img, vec, info = env.reset()
             _spawn_custom_layout(env, spec["obstacles"], dynamic_speed=0.0)
@@ -235,12 +228,18 @@ def run_map_benchmark(
             ):
                 break
 
+        else:
+            raise RuntimeError(f"No valid spawn on {map_name} for episode {ep}")
+        start_pose = [*map(float, env.base_env.cur_pos), float(env.base_env.cur_angle)]
+        counter = PassCounter(env.base_env.objects)
+        if len(counter.objects) != len(spec["obstacles"]) or len(env.base_env.objects) != len(counter.objects) + len(spec["signs"]):
+            raise ValueError(f"Incomplete layout on {map_name}")
         agent.reset_planner()
         arbiter.reset()
         done = False
         steps = 0
         ot = 0
-        was_blk = False
+        violation_steps = []
         coll = False
         off = False
         sv = False
@@ -258,46 +257,42 @@ def run_map_benchmark(
             for d in dets:
                 seen_ids[d.tag_id] = d.label
 
-            in_red_zone = bool(info["gt"].get("in_stop_zone", False))
             dec = arbiter.update(dets, red_line_visible=False)
 
             if mode == "mppi":
-                act_raw, pinfo = agent.act(img, vec, eval_mode=True)
-                rsk = pinfo["min_pred_risk"]
+                act_raw, _ = agent.act(img, vec, eval_mode=True)
             else:
                 with torch.no_grad():
                     o = torch.as_tensor(img, dtype=torch.float32, device=device).unsqueeze(0) / 255.0
                     vt = torch.as_tensor(vec, dtype=torch.float32, device=device).unsqueeze(0)
                     z = agent.model.encode(o, vt, augment=False)
                     act_raw = agent.model.pi(z, deterministic=True)[0].squeeze(0).cpu().numpy()
-                rsk = 0.0
 
             v_cmd, w_cmd = arbiter.apply_to_action(float(act_raw[0]), float(act_raw[1]), dec)
             if dec.force_stop:
                 env.prev_action[:] = 0.0
             act = np.array([v_cmd, w_cmd], dtype=np.float32)
 
-            # Record full annotated dual-view frame directly during rollout (100% authentic, zero replay mismatch!)
-            rgb_ov = draw_apriltag_overlay(rgb_full, dets, dec)
-            td = env.render_top_down()
-            st_txt = ""
-            if dec.action_mode == "STOP_2S":
-                st_txt = f" TAG_STOP:{int(round(dec.stop_progress*30))}/30"
-            elif vec[2] > 0.01:
-                st_txt = f" RED_STOP:{int(round(vec[2]*30))}/30"
-            hud = (
-                f"[{name}|{mode}] t={steps:4d} lap={info['laps']:.2f} v={v_cmd:.2f} "
-                f"d={info['gt']['d']:+.2f} OT={ot} S_red={red_stops} S_tag={arbiter.stop_completed_count} "
-                f"LED={dec.led_name}{st_txt}"
-            )
-            frames.append(_annotate_frame(rgb_ov, hud, top_down=td))
-
+            if video:
+                # Record full annotated dual-view frame directly during rollout (100% authentic, zero replay mismatch!)
+                rgb_ov = draw_apriltag_overlay(rgb_full, dets, dec)
+                td = env.render_top_down()
+                st_txt = ""
+                if dec.action_mode == "STOP_2S":
+                    st_txt = f" TAG_STOP:{int(round(dec.stop_progress*30))}/30"
+                elif vec[2] > 0.01:
+                    st_txt = f" RED_STOP:{int(round(vec[2]*30))}/30"
+                hud = (
+                    f"[{name}|{mode}] t={steps:4d} lap={info['laps']:.2f} v={v_cmd:.2f} "
+                    f"d={info['gt']['d']:+.2f} OT={ot} S_red={red_stops} S_tag={arbiter.stop_completed_count} "
+                    f"LED={dec.led_name}{st_txt}"
+                )
+                frames.append(_annotate_frame(rgb_ov, hud, top_down=td))
             img, vec, _, _, done, info = env.step(act)
             steps += 1
-            is_blk = bool(info["gt"].get("has_blocking_obs", False))
-            if was_blk and (not is_blk) and (not info["collision"]):
-                ot += 1
-            was_blk = is_blk
+            ot = counter.update(env.base_env.cur_pos, env.base_env.cur_angle, info["collision"])
+            if info["run_stop_line"]:
+                violation_steps.append(steps)
             sd = bool(info.get("stop_completed", False))
             if sd and not prev_sd:
                 red_stops += 1
@@ -309,16 +304,9 @@ def run_map_benchmark(
         laps = float(info["laps"])
         dist = float(info["dist_traveled"])
         tag_stops = int(arbiter.stop_completed_count)
-        if stage == 3:
-            # Red stop-line town: zero coll/off/sv, >= 1.0 lap (or >= 9.0m multi-intersection tour), stopped at red lines!
-            stop_ok = (not sv) and (red_stops >= 1 or tag_stops >= 1)
-            lap_ok = (laps >= 1.00) or (dist >= 9.5 and (red_stops + tag_stops) >= 2)
-        else:
-            # Unseen loop with 3D STOP sign + obstacles: strictly >= 1.00 lap, 0 coll, 0 off, stopped 2.0s at 3D STOP sign!
-            stop_ok = (tag_stops >= 1)
-            lap_ok = (laps >= 1.00)
-
-        ep_ok = (not coll) and (not off) and (not sv) and lap_ok and stop_ok
+        pending = bool(arbiter.stop_hold_counter or
+                       (info["gt"]["in_stop_zone"] and not env.stop_cooldown))
+        ep_ok = passes(stage, laps, coll, off, sv, red_stops, tag_stops, ot, pending)
         sc = (
             1000 * int(ep_ok)
             + 200 * tag_stops
@@ -330,6 +318,11 @@ def run_map_benchmark(
         )
         row = {
             "ep": ep,
+            "seed": seed + ep * 41,
+            "start_pose": start_pose,
+            "violation_steps": violation_steps,
+            "pending": pending,
+            "laps_raw": laps,
             "steps": steps,
             "laps": round(laps, 2),
             "dist_m": round(dist, 2),
@@ -354,7 +347,7 @@ def run_map_benchmark(
             flush=True,
         )
 
-    vid_path = out_dir / f"v81_{mode}_{name}.mp4"
+    vid_path = out_dir / f"{Path(ckpt_path).stem}_{mode}_{name}.mp4"
     if best_frames:
         save_eval_video(best_frames, vid_path, fps=15)
     env.close()
@@ -377,7 +370,10 @@ def run_map_benchmark(
         "mean_tag_stops2s": round(float(np.mean([r["tag_stops2s"] for r in ep_rows])), 2),
         "all_tags_seen": sorted(list({tid for r in ep_rows for tid in r["signs_seen"]})),
         "avg_at_ms": round(float(np.mean([r["avg_at_ms"] for r in ep_rows])), 2),
-        "video": str(vid_path),
+        "video": str(vid_path) if video else None,
+        "protocol": "ObsTag-v2",
+        "config": cfg_model,
+        "checkpoint_sha256": hashlib.sha256(Path(ckpt_path).read_bytes()).hexdigest(),
         "elapsed_s": round(time.perf_counter() - t0, 1),
         "episodes": ep_rows,
     }
@@ -394,14 +390,18 @@ def run_map_benchmark(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--ckpt", type=str, default="/workspace/runs/v81_m4/hires_mppi/best.pt")
-    parser.add_argument("--cfg", type=str, default="/workspace/runs/v81_m4/hires_mppi/config_v81.yaml")
-    parser.add_argument("--out_dir", type=str, default="/workspace/runs/v81_m4/unseen_obs_tag")
+    parser.add_argument("--ckpt", type=str, default="weights/v82_hires_overlay_128.pt")
+    parser.add_argument("--cfg", type=str, default="configs/v82_overlay.yaml")
+    parser.add_argument("--out_dir", type=str, default="runs/repaired/eval")
     parser.add_argument("--n_eps", type=int, default=3)
     parser.add_argument("--mode", type=str, default="mppi", choices=["mppi", "policy", "both"])
     parser.add_argument("--device", type=str, default="auto")
     parser.add_argument("--maps", type=str, default="", help="Optional comma-separated map_name filter")
+    parser.add_argument("--video", action="store_true")
+    parser.add_argument("--seed", type=int, default=300)
     args = parser.parse_args()
+    if args.n_eps < 1:
+        parser.error("n_eps must be positive")
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -411,21 +411,28 @@ def main() -> None:
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     else:
         device = torch.device(args.device)
+    if device.type == "cpu":
+        torch.set_num_threads(1)
     print(f"[INFO] Running Unseen-Map + Obstacles + 3D AprilTag Benchmark on device={device} (mode={args.mode})", flush=True)
 
     filter_set = {m.strip() for m in args.maps.split(",") if m.strip()}
     selected = [s for s in MAP_BENCHMARKS if (not filter_set or s["map_name"] in filter_set)]
 
+    if len(selected) != (len(filter_set) or len(MAP_BENCHMARKS)):
+        parser.error("Unknown map")
     modes = ["mppi", "policy"] if args.mode == "both" else [args.mode]
     for m in modes:
         print(f"\n================ MODE: {m.upper()} ================", flush=True)
         res = []
+        suffix = "_" + "_".join(sorted(filter_set)) if filter_set else ""
+        rep_path = out_dir / f"{Path(args.ckpt).stem}_{m}_{args.seed}_{args.n_eps}{suffix}_report.json"
+        if rep_path.exists():
+            parser.error(f"Report exists, select a new --out_dir: {rep_path}")
         for spec in selected:
-            res.append(run_map_benchmark(spec, cfg, args.ckpt, device, m, args.n_eps, out_dir))
-        suffix = "_filtered" if filter_set else ""
-        rep_path = out_dir / f"v81_{m}_unseen_obs_tag{suffix}_report.json"
-        with open(rep_path, "w", encoding="utf-8") as f:
-            json.dump(res, f, indent=2)
+            res.append(run_map_benchmark(spec, cfg, args.ckpt, device, m, args.n_eps, out_dir, args.seed, args.video))
+            partial = rep_path.with_suffix(".partial")
+            partial.write_text(json.dumps(res, indent=2) + "\n")
+        partial.replace(rep_path)
         print(f"[DONE] Saved report -> {rep_path}", flush=True)
 
 

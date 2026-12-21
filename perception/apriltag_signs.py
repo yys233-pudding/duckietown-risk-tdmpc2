@@ -375,7 +375,7 @@ class SignBehaviorArbiter:
             self.memory_steps_left = self.sign_memory_steps
         elif self.memory_steps_left > 0:
             self.memory_steps_left -= 1
-            if self.memory_steps_left == 0 and self.stop_hold_counter == 0:
+            if self.memory_steps_left == 0:
                 self.last_sign = "none"
                 self.last_tag_id = -1
                 self.last_dist_m = 9.99
