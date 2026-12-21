@@ -1,0 +1,112 @@
+# Risk-Aware TD-MPC2 for Duckietown (daffy) Default Configuration
+
+seed: 42
+device: auto  # auto | cuda | mps | cpu
+
+env:
+  stage: 1               # 1: lane following, 2: static obstacles, 3: stop signs, 4: dynamic obstacles + DR
+  map_name: "loop_empty" # 自动随 stage 切换，也可手动覆盖
+  camera_width: 84
+  camera_height: 84
+  frame_stack: 4
+  frame_rate: 15         # 控制频率 Hz
+  max_episode_steps: 1000 # 67s ≈ 13.5m (确保内外圈含多次减速超车均跑满 >= 1.05~1.35 完整大圈！)
+  domain_rand: false
+  # 归一化动作范围: a = [v_norm, omega_norm]，env 内自动映射到 daffy 物理单位 (m/s, rad/s)
+  v_min: 0.0
+  v_max: 1.0
+  omega_min: -1.0
+  omega_max: 1.0
+  max_v_phys: 0.50             # daffy 物理最大线速度 (m/s)
+  max_omega_phys: 5.0          # 降至 5.0 rad/s，显著消除高频左右抖动同时足够过弯
+  max_delta_v: 0.20            # 单步速度变化限幅（平顺防顿挫）
+  max_delta_omega: 0.26        # 单步角速度变化限幅（兼顾丝滑低抖动与未见急弯发卡弯机动性）
+  # 安全与交通规则阈值
+  safe_obs_dist: 0.28          # 28 cm 内触发预警代价（相邻车道超车间距 ~24cm，避免过度误报）
+  collision_obs_dist: 0.14     # 判定碰撞距离 (m)
+  wrong_way_angle: 1.20        # 航向偏差 > 1.20 rad (~69 deg) 判为掉头/逆行违规终止
+  stop_hold_seconds: 2.0       # Stop 红线前停稳时长 (s)
+  stop_speed_thresh: 0.08      # <= 0.08 视为停稳并死区吸附到 v=0.0
+  stop_cooldown_steps: 70      # 完成一次红线停车后的冷却步数，防重复触发死锁
+  num_dynamic_obstacles: 2     # Stage 4 动态障碍物数量
+  dynamic_obs_speed: 0.16      # 动态障碍物移动速度 (m/s)
+
+reward:
+  w_speed: 1.2
+  w_lat: 1.0
+  w_head: 0.6
+  w_smooth_v: 0.55
+  w_smooth_omega: 0.90
+  stop_hold_step_bonus: 1.2
+  stop_complete_bonus: 5.0
+  stop_move_penalty: 2.5
+
+model:
+  latent_dim: 256
+  mlp_dim: 256
+  simnorm_dim: 8
+  ensemble_dynamics: 3   # 动力学集成数量 M (3~5)
+  num_q: 5               # Reward Critic 集成数量
+  num_cost_q: 2          # Conservative Cost Critic 数量
+  num_bins: 101          # TD-MPC2 离散回归分桶数
+  vmin: -10.0
+  vmax: 10.0
+  aux_dim: 6             # 辅助感知真值维度 [d, phi, min_obs_dist, obs_angle, stop_dist, stop_visible]
+  vec_dim: 4             # 本体/停车状态维度 [v_prev, omega_prev, stop_timer_norm, stop_done]
+  action_dim: 2
+  log_std_min: -5.0
+  log_std_max: 2.0
+
+mppi:
+  horizon: 8             # 规划前瞻步数 H (0.53s，足以在 0.85m 处提前看到碰撞走廊并左切超车)
+  num_samples: 128       # 评估采样轨迹数 N
+  train_num_samples: 96  # 训练交互采样轨迹数（提速）
+  num_pi_trajs: 48       # 先验策略热启动轨迹数
+  iterations: 4          # 评估 MPPI 迭代轮数 J
+  train_iterations: 2    # 训练交互 MPPI 迭代轮数（提速）
+  temperature: 0.5       # Softmax 温度
+  min_std: 0.03
+  max_std: 0.12          # 围绕高精度 DAgger 安全先验做紧信赖域风险精修，将 Stage 4 越线率从 66.7% 压至 0.0%
+  kappa_unc: 1.5         # 动力学集成不确定性权重
+  w_mppi_smooth_v: 1.2   # MPPI 规划期显式解析速度平滑权重（v6.3 防遇障急刹顿挫）
+  w_mppi_smooth_w: 2.2   # MPPI 规划期显式解析转向平滑权重（v6.3 消除左右高频抖动）
+  action_ema_alpha: 0.68 # 评估期轻量时序低通滤波系数（保留红线瞬间刹停）
+  w_mppi_risk: 6.5       # MPPI 规划期软风险惩罚权重（v7.1 强化盲弯后红车/障碍即时避障响应）
+  risk_threshold: 0.22   # 单步平均风险过滤阈值 delta（更早过滤高风险碰撞轨迹）
+  emergency_threshold: 0.99  # 仅极端单步必撞概率才减速，绝不在远距离冻死车速
+
+train:
+  total_steps: 100000
+  warmstart_steps: 10000     # 初始 PID + 噪声风险边缘数据采集步数
+  pretrain_updates: 1000     # 冷启动离线预训练步数
+  update_every: 3            # 每 N 步环境交互做 1 次梯度更新（大幅提速且更稳）
+  use_amp: true              # CUDA 上自动启用 BF16/FP16 混合精度
+  batch_size: 128
+  horizon: 5                 # 训练多步 rollout 长度
+  buffer_capacity: 150000
+  lr: 3.0e-4
+  enc_lr_scale: 0.3
+  grad_clip_norm: 20.0
+  gamma: 0.99
+  gamma_cost: 0.95
+  rho: 0.5                   # 多步损失时间衰减系数 lambda
+  tau: 0.01                  # 目标网络 EMA 软更新系数
+  # 联合损失权重
+  w_cons: 10.0
+  w_reward: 0.5
+  w_value: 0.5
+  w_cost: 3.0
+  w_cost_value: 1.5
+  w_aux: 3.0
+  # 安全策略拉格朗日乘子（限制上界防止把策略吓停）
+  cost_limit: 0.25
+  lagrange_init: 0.5
+  lagrange_max: 3.0
+  lagrange_lr: 3.0e-3
+  w_bc_pretrain: 12.0        # TD3+BC 归一化尺度下的离线安全先验锚定权重
+  w_bc_online: 8.0           # 在线 DAgger 纠偏先验锚定权重（消除分布偏移，保证整圈绕障后丝滑回并）
+  entropy_coef: 1.0e-4
+  eval_every: 5000
+  eval_episodes: 5
+  save_every: 10000
+  save_dir: "./runs/stage1"

@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="2">
+  <name>risk_tdmpc2_driver</name>
+  <version>1.0.0</version>
+  <description>Risk-Aware TD-MPC2 monocular autonomous driving node for Duckietown (daffy / ROS1 Noetic).</description>
+  <maintainer email="user@duckietown.local">Duckietown Risk-TDMPC2</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <depend>rospy</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>duckietown_msgs</depend>
+</package>

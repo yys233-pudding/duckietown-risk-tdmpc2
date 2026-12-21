@@ -1,0 +1,16 @@
+# Python & OS artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.DS_Store
+*.egg-info/
+.venv/
+venv/
+
+# Large intermediate training runs, backups, archives & logs (curated weights/videos are in weights/ & showcase_videos/)
+runs/
+backups/
+*.log
+*.tar.gz
+*.zip
+*.tmp

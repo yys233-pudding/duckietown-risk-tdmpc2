@@ -1,0 +1,53 @@
+<launch>
+  <arg name="veh" doc="Duckiebot hostname (e.g. db21m)"/>
+  <arg name="ckpt_path" default="/weights/model.pt" doc="Path to trained Risk-Aware TD-MPC2 checkpoint (.pt)"/>
+  <arg name="config_path" default="/code/risk_tdmpc2/configs/default.yaml" doc="Fallback YAML config path"/>
+  <arg name="inference_mode" default="mppi" doc="Inference mode: 'mppi' (Risk-Aware MPPI) or 'policy' (fast prior)"/>
+  <arg name="device" default="auto" doc="Torch device: auto | cuda | cpu"/>
+  <arg name="cmd_topic" default="" doc="Override output Twist2DStamped topic (empty = lane_controller_node/car_cmd)"/>
+  <arg name="max_v_phys" default="0.30" doc="Real-robot max linear velocity (m/s); keep 0.25-0.35 on first test"/>
+  <arg name="max_omega_phys" default="4.5" doc="Real-robot max angular velocity (rad/s)"/>
+  <arg name="control_hz" default="15.0" doc="Control loop frequency (Hz), matches training frame_rate=15"/>
+  <arg name="mppi_samples" default="64" doc="MPPI trajectory samples N (64 for real-time edge, 128 for GPU/laptop)"/>
+  <arg name="mppi_iters" default="2" doc="MPPI optimization iterations J (2 for real-time edge, 4 for GPU/laptop)"/>
+  <arg name="mppi_horizon" default="5" doc="MPPI rollout horizon H"/>
+  <arg name="enable_stop_rule" default="true" doc="Enable red stop-line 2.0s hold state machine"/>
+  <arg name="force_stop_at_red_line" default="false" doc="Deterministic stop shield when running Stage 2/4 weights on stop-line maps"/>
+  <arg name="red_ratio_thresh" default="0.09" doc="Bottom-center ROI red pixel ratio threshold for stop zone"/>
+  <arg name="crop_top_ratio" default="0.0" doc="Optional top image crop ratio (0.0-0.25) to match camera pitch"/>
+  <arg name="enable_apriltag" default="true" doc="Enable high-res tag36h11 AprilTag traffic sign recognition and rules"/>
+  <arg name="enable_led_feedback" default="true" doc="Publish Duckiebot RGB LEDPattern colors on sign detection"/>
+  <arg name="publish_debug_image" default="true" doc="Publish annotated AprilTag + LED debug JPEG stream"/>
+  <arg name="apriltag_size_m" default="0.065" doc="Official Duckietown AprilTag physical size in meters (6.5 cm)"/>
+  <arg name="apriltag_db_path" default="/code/risk_tdmpc2/configs/apriltagsDB.yaml" doc="Official Duckietown apriltagsDB.yaml path"/>
+
+  <group ns="$(arg veh)">
+    <node pkg="risk_tdmpc2_driver"
+          type="risk_tdmpc2_node.py"
+          name="risk_tdmpc2_driver_node"
+          output="screen"
+          required="true">
+      <param name="veh" value="$(arg veh)"/>
+      <param name="ckpt_path" value="$(arg ckpt_path)"/>
+      <param name="config_path" value="$(arg config_path)"/>
+      <param name="inference_mode" value="$(arg inference_mode)"/>
+      <param name="device" value="$(arg device)"/>
+      <param name="cmd_topic" value="$(arg cmd_topic)"/>
+      <param name="max_v_phys" value="$(arg max_v_phys)"/>
+      <param name="max_omega_phys" value="$(arg max_omega_phys)"/>
+      <param name="control_hz" value="$(arg control_hz)"/>
+      <param name="mppi_samples" value="$(arg mppi_samples)"/>
+      <param name="mppi_iters" value="$(arg mppi_iters)"/>
+      <param name="mppi_horizon" value="$(arg mppi_horizon)"/>
+      <param name="enable_stop_rule" value="$(arg enable_stop_rule)"/>
+      <param name="force_stop_at_red_line" value="$(arg force_stop_at_red_line)"/>
+      <param name="red_ratio_thresh" value="$(arg red_ratio_thresh)"/>
+      <param name="crop_top_ratio" value="$(arg crop_top_ratio)"/>
+      <param name="enable_apriltag" value="$(arg enable_apriltag)"/>
+      <param name="enable_led_feedback" value="$(arg enable_led_feedback)"/>
+      <param name="publish_debug_image" value="$(arg publish_debug_image)"/>
+      <param name="apriltag_size_m" value="$(arg apriltag_size_m)"/>
+      <param name="apriltag_db_path" value="$(arg apriltag_db_path)"/>
+    </node>
+  </group>
+</launch>
