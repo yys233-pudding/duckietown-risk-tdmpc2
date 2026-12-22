@@ -11,9 +11,9 @@ if [ "$#" = 0 ]; then
   done
 fi
 pids=()
-for map in Montreal_loop ETH_large_loop small_loop Caltech_loop01 udem1_empty 4way; do
+for map in ${ABLATION_MAPS:-Montreal_loop ETH_large_loop small_loop Caltech_loop01 udem1_empty 4way}; do
   docker run --rm --network none -v "$PWD:/workspace" -w /workspace \
-    -e LP_NUM_THREADS=1 -e OMP_NUM_THREADS=1 -e OMP_THREAD_LIMIT=1 \
+    -e PYTHONDONTWRITEBYTECODE=1 -e LP_NUM_THREADS=1 -e OMP_NUM_THREADS=1 -e OMP_THREAD_LIMIT=1 \
     -e OPENCV_FOR_THREADS_NUM=1 -e OPENBLAS_NUM_THREADS=1 -e DISPLAY=:99 \
     -e ABLATION_WEIGHTS="${ABLATION_WEIGHTS:-runs/ablation/weights}" \
     -e ABLATION_OUT="${ABLATION_OUT:-runs/ablation/eval}" \

@@ -20,7 +20,7 @@ def settings(arm, folder):
     mode = key if key in ("mppi", "pursuit") else "policy"
     actor = key not in ("policy", "mppi", "pursuit")
     ckpt = str(folder / (key + ".pt")) if actor else (BASE if mode != "pursuit" else "")
-    if actor and key.split("_")[0] not in LEARNERS:
+    if actor and key.split("_")[0] not in (*LEARNERS, "random"):
         raise ValueError(arm)
     return dict(
         ckpt_path=ckpt,

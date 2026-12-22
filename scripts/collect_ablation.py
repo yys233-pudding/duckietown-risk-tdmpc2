@@ -14,8 +14,8 @@ from envs import make_duckietown_env, PIDWarmstartPolicy
 from train import set_seed
 
 
-def collect(name, count, folder):
-    seed = 8100 + TRAIN.index(name)
+def collect(name, count, folder, seed_base=8100):
+    seed = seed_base + TRAIN.index(name)
     set_seed(seed)
     rng = np.random.default_rng(seed)
     cfg = yaml.safe_load(Path("configs/v82_overlay.yaml").read_text())
@@ -139,5 +139,6 @@ if __name__ == "__main__":
     p.add_argument("map", choices=TRAIN)
     p.add_argument("--steps", type=int, default=4800)
     p.add_argument("--out", type=Path, default=Path("runs/ablation/data"))
+    p.add_argument("--seed-base", type=int, default=8100)
     args = p.parse_args()
-    collect(args.map, args.steps, args.out)
+    collect(args.map, args.steps, args.out, args.seed_base)

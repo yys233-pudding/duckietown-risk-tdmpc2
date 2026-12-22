@@ -42,6 +42,14 @@ duckietown-risk-tdmpc2/
 
 ## 六图闭环仿真与复核
 
+### 冻结编码器和 AprilTag 停车实验
+
+[报告与复现](docs/frozen_and_signs.md) · [表格与图](results/probes/) · [新 Actor 权重](weights/frozen/)
+
+关闭 LanePreview 和 MPPI 后，固定回放世界模型预训练组的新 Actor 转向模仿误差降低 6.4%，闭环通过 8/162，对照组为 3/162。道路几何读出和安全表现没有一致优势。
+
+另在 v9 Policy + LanePreview 上复测停车。原 54 个起点通过 42 局，修正标定后通过 44 局，加入额外 120° STOP 画面后通过 50 局。36 个新起点上原方案通过 31 局，含额外视野的方案通过 32 局。两批均未增加碰撞，实车默认配置保持原样。
+
 ### 世界模型、MPPI 和 LanePreview 消融
 
 [完整报告与复现方法](docs/ablation.md) · [逐局记录](results/ablation/episodes.csv) · [配对差值](results/ablation/contrasts.csv) · [12 份新训练的推理权重](weights/ablation/)

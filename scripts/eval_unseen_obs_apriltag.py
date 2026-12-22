@@ -160,6 +160,7 @@ def run_map_benchmark(
     turn_brake: bool = False,
     shared_red: bool = False,
     actor_only: bool = False,
+    sign_trial=None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     name = spec["name"]
@@ -222,6 +223,9 @@ def run_map_benchmark(
         stop_cooldown_sec=7.0,
     )
 
+    if sign_trial is not None:
+        detector = sign_trial.configure(detector)
+
     ep_rows: List[Dict[str, Any]] = []
     best_score = -1e9
     best_frames: List[np.ndarray] = []
@@ -261,6 +265,8 @@ def run_map_benchmark(
             from models.lane_recovery import RedBrake
             red_brake = RedBrake()
         arbiter.reset()
+        if sign_trial is not None:
+            sign_trial.reset(seed + ep * 41)
         if recovery:
             recovery.reset()
         done = False
@@ -286,6 +292,8 @@ def run_map_benchmark(
             rgb_full = info["rgb"]
             t_at = time.perf_counter()
             dets = detector.detect(rgb_full)
+            if sign_trial is not None:
+                dets = sign_trial.sense(env.base_env, rgb_full, dets, steps)
             at_times.append((time.perf_counter() - t_at) * 1000.0)
             for d in dets:
                 seen_ids[d.tag_id] = d.label
@@ -322,6 +330,9 @@ def run_map_benchmark(
                 env.prev_action[:] = 0.0
             act = np.array([v_cmd, w_cmd], dtype=np.float32)
             inference_ms.append(1000 * (time.perf_counter() - t_at))
+
+            if sign_trial is not None:
+                sign_trial.log(env.base_env, rgb_full, dets, dec, arbiter, act, steps)
 
             if video:
                 # Record full annotated dual-view frame directly during rollout (100% authentic, zero replay mismatch!)
@@ -413,6 +424,8 @@ def run_map_benchmark(
             "ok": int(ep_ok),
             "avg_at_ms": round(float(np.mean(at_times)), 2) if at_times else 0.0,
         }
+        if sign_trial is not None:
+            row["sign_audit"] = sign_trial.finish()
         ep_rows.append(row)
         if sc > best_score:
             best_score = sc
