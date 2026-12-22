@@ -1,0 +1,13 @@
+mode,map,seed,preview_ok,turn_ok,preview_coll,turn_coll,preview_off,turn_off
+mppi,Montreal_loop,701,1,1,0,0,0,0
+mppi,Montreal_loop,742,0,1,0,0,1,0
+mppi,Montreal_loop,783,0,1,0,0,1,0
+mppi,Montreal_loop,1901,0,1,0,0,1,0
+mppi,Montreal_loop,1942,1,1,0,0,0,0
+mppi,Montreal_loop,1983,0,1,0,0,1,0
+policy,Montreal_loop,701,1,1,0,0,0,0
+policy,Montreal_loop,742,0,1,0,0,1,0
+policy,Montreal_loop,783,0,1,0,0,1,0
+policy,Montreal_loop,1901,0,1,0,0,1,0
+policy,Montreal_loop,1942,1,1,0,0,0,0
+policy,Montreal_loop,1983,0,1,0,0,1,0

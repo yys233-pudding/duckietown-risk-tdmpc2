@@ -42,6 +42,16 @@ duckietown-risk-tdmpc2/
 
 ## 六图闭环仿真与复核
 
+### 车道恢复与绕障优化
+
+新增 64 × 64 视觉预瞄网络，配合冻结的上轮候选模型、前视转向和转向受限时的减速。**108 对仿真比较中，通过率由 19.4% 升至 75.0%，碰撞从 30 局降到 1 局，越界或航向超限从 51 局降到 5 局。** 共 54 个地图与起点组合，两种模式共用起点。前两组用于问题分析，最终方案在三组上均完整运行。小环道有明显的方向性停车失败。结果仅限这六张地图的固定场景，实车默认配置保持原样。
+
+![车道恢复配对结果](results/lane/pooled/comparison.png)
+
+[诊断、训练与复现](docs/lane_recovery.md) · [108 对逐局比较](results/lane/pooled/pairs.csv) · [分地图结果](results/lane/pooled/summary.csv) · [预瞄权重](weights/lane_preview_64.pt)
+
+### 上一轮 TD-MPC2 微调
+
 2026-12-22 完成从 v8.1 出发的 4,400 次更新。以发布的 v8.2 为基线，在同一套 ObsTag-v2 评估中运行 72 局，覆盖六张地图、两种控制模式和三个起点种子。36 对初始位姿均匹配。
 
 **完整微调通过 6/36 局，原版通过 4/36 局。** 碰撞从 22 局降至 9 局，越界或逆行从 8 局增至 18 局。两组在城镇均为 0/12。候选模型保留用于研究，不更改默认部署权重。
@@ -57,7 +67,7 @@ duckietown-risk-tdmpc2/
 ## 快速上手
 
 ### 1. 预训练权重选型（`weights/`）
-- `weights/obstag_v2_candidate_128.pt`：完整微调候选，仅供实验对比。
+- `weights/lane_preview_64.pt` 与 `weights/obstag_v2_candidate_128.pt` 组合使用。仿真评估指定 `--ckpt weights/obstag_v2_candidate_128.pt --preview weights/lane_preview_64.pt --turn-brake`。
 - `weights/v82_hires_overlay_128.pt`（历史基线）：`128×128`，在 udem1_empty、4way、loop_empty、ETHZ_loop 和 zigzag_dists 上微调；
 - `weights/v81_hires_mppi_128.pt`：`128×128`，Q/cost 反事实补训版，用作修复后微调的起点；
 - `weights/stage4_v63_smooth_84.pt`：`84×84` 轻量化平滑版，适合树莓派等极低算力板卡。

@@ -12,8 +12,12 @@ import numpy as np
 from scripts.report_obstag import MAPS, METRICS, read
 
 
-def plot_pair(root):
+def plot_pair(root, labels=("v8.2", "Retrained")):
     data = [read(root / arm) for arm in ("baseline", "candidate")]
+    plot_rows(root, data, labels)
+
+
+def plot_rows(root, data, labels):
     (_, base), (_, trial) = data
     keys = sorted(base)
     if base.keys() != trial.keys() or any(proto != "ObsTag-v2" for proto, _ in data):
@@ -34,13 +38,13 @@ def plot_pair(root):
     for ax, mode in zip(axes, ("policy", "mppi")):
         subset = [k for k in keys if k[0] == mode]
         x = np.arange(len(METRICS))
-        for i, (run, name) in enumerate(((base, "v8.2"), (trial, "Retrained"))):
+        for i, (run, name) in enumerate(((base, labels[0]), (trial, labels[1]))):
             values = [sum(run[k][field] for k in subset) for field in METRICS]
             bars = ax.bar(x + (i - .5) * .38, values, width=.35, label=name, color=colors[i])
             ax.bar_label(bars, padding=3, fontsize=10)
         ax.set_title(f"{mode.upper()}   /   {len(subset)} paired episodes", loc="left", fontweight="bold")
         ax.set_xticks(x, ["Pass", "Collision", "Off-road or\nwrong way", "Red-line\nflag"])
-        ax.set_ylim(0, len(subset))
+        ax.set_ylim(0, len(subset) * 1.12)
         ax.set_axisbelow(True)
         ax.grid(axis="y", alpha=.2)
         ax.spines[["top", "right"]].set_visible(False)

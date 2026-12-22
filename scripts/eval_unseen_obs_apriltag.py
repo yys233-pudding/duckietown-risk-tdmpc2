@@ -6,6 +6,7 @@ A completed hold is measured in command frames, not physical wheel velocity.
 from __future__ import annotations
 
 import argparse
+from collections import deque
 import hashlib
 from scripts.benchmark_metrics import passes, PassCounter
 import json
@@ -155,6 +156,8 @@ def run_map_benchmark(
     out_dir: Path,
     seed: int = 300,
     video: bool = False,
+    preview: Optional[str] = None,
+    turn_brake: bool = False,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     name = spec["name"]
@@ -184,6 +187,10 @@ def run_map_benchmark(
     agent = RiskAwareTDMPC2Agent(cfg_model, device=device)
     agent.load(ckpt_path)
     agent.model.eval()
+    recovery = None
+    if preview:
+        from models.lane_recovery import LaneRecovery
+        recovery = LaneRecovery(preview)
 
     detector = AprilTagSignDetector(
         db_path=str(Path(__file__).resolve().parent.parent / "configs" / "apriltagsDB.yaml"),
@@ -236,10 +243,13 @@ def run_map_benchmark(
             raise ValueError(f"Incomplete layout on {map_name}")
         agent.reset_planner()
         arbiter.reset()
+        if recovery:
+            recovery.reset()
         done = False
         steps = 0
         ot = 0
         violation_steps = []
+        trace = deque(maxlen=16)
         coll = False
         off = False
         sv = False
@@ -259,8 +269,9 @@ def run_map_benchmark(
 
             dec = arbiter.update(dets, red_line_visible=False)
 
+            plan = {}
             if mode == "mppi":
-                act_raw, _ = agent.act(img, vec, eval_mode=True)
+                act_raw, plan = agent.act(img, vec, eval_mode=True)
             else:
                 with torch.no_grad():
                     o = torch.as_tensor(img, dtype=torch.float32, device=device).unsqueeze(0) / 255.0
@@ -268,7 +279,14 @@ def run_map_benchmark(
                     z = agent.model.encode(o, vt, augment=False)
                     act_raw = agent.model.pi(z, deterministic=True)[0].squeeze(0).cpu().numpy()
 
-            v_cmd, w_cmd = arbiter.apply_to_action(float(act_raw[0]), float(act_raw[1]), dec)
+            v_cmd, w_cmd = map(float, act_raw)
+            if recovery:
+                v_cmd, w_cmd = recovery.correct(rgb_full, vec, act_raw, dec.speed_cap, plan.get("failsafe"))
+            requested_w = w_cmd
+            v_cmd, w_cmd = arbiter.apply_to_action(v_cmd, w_cmd, dec)
+            if turn_brake and (dec.forbid_left or dec.forbid_right):
+                from models.lane_recovery import turn_speed
+                v_cmd = turn_speed(v_cmd, requested_w, w_cmd)
             if dec.force_stop:
                 env.prev_action[:] = 0.0
             act = np.array([v_cmd, w_cmd], dtype=np.float32)
@@ -288,7 +306,19 @@ def run_map_benchmark(
                     f"LED={dec.led_name}{st_txt}"
                 )
                 frames.append(_annotate_frame(rgb_ov, hud, top_down=td))
+            gt = info["gt"]
+            sim = env.base_env
+            i, j = sim.get_grid_coords(sim.cur_pos)
+            tile = sim._get_tile(i, j)
+            trace.append(dict(step=steps, tile=tile["kind"] if tile else "none",
+                              d=round(float(gt["d"]), 4), phi=round(float(gt["phi"]), 4),
+                              obs=round(float(gt["obs_dist"]), 3), block=bool(gt["has_blocking_obs"]),
+                              v=round(float(act[0]), 3), w=round(float(act[1]), 3),
+                              raw_w=round(float(act_raw[1]), 3), sign=dec.action_mode))
+            if recovery:
+                trace[-1].update(recovery.trace)
             img, vec, _, _, done, info = env.step(act)
+            trace[-1].update(v_exec=round(float(vec[0]), 3), w_exec=round(float(vec[1]), 3))
             steps += 1
             ot = counter.update(env.base_env.cur_pos, env.base_env.cur_angle, info["collision"])
             if info["run_stop_line"]:
@@ -318,6 +348,12 @@ def run_map_benchmark(
         )
         row = {
             "ep": ep,
+            "wrong_way": bool(info["wrong_way"]),
+            "invalid_pose": bool(info["invalid_pose"]),
+            "boundary": bool(info["gt"]["off_road"]),
+            "end_d": float(info["gt"]["d"]),
+            "end_phi": float(info["gt"]["phi"]),
+            "tail": list(trace),
             "seed": seed + ep * 41,
             "start_pose": start_pose,
             "violation_steps": violation_steps,
@@ -373,6 +409,8 @@ def run_map_benchmark(
         "video": str(vid_path) if video else None,
         "protocol": "ObsTag-v2",
         "config": cfg_model,
+        "turn_brake": turn_brake,
+        "preview_sha256": hashlib.sha256(Path(preview).read_bytes()).hexdigest() if preview else None,
         "checkpoint_sha256": hashlib.sha256(Path(ckpt_path).read_bytes()).hexdigest(),
         "elapsed_s": round(time.perf_counter() - t0, 1),
         "episodes": ep_rows,
@@ -391,6 +429,8 @@ def run_map_benchmark(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--ckpt", type=str, default="weights/v82_hires_overlay_128.pt")
+    parser.add_argument("--preview", help="Enable hybrid control with this LanePreview checkpoint")
+    parser.add_argument("--turn-brake", action="store_true", help="Slow down when sign arbitration limits steering")
     parser.add_argument("--cfg", type=str, default="configs/v82_overlay.yaml")
     parser.add_argument("--out_dir", type=str, default="runs/repaired/eval")
     parser.add_argument("--n_eps", type=int, default=3)
@@ -429,7 +469,7 @@ def main() -> None:
         if rep_path.exists():
             parser.error(f"Report exists, select a new --out_dir: {rep_path}")
         for spec in selected:
-            res.append(run_map_benchmark(spec, cfg, args.ckpt, device, m, args.n_eps, out_dir, args.seed, args.video))
+            res.append(run_map_benchmark(spec, cfg, args.ckpt, device, m, args.n_eps, out_dir, args.seed, args.video, args.preview, args.turn_brake))
             partial = rep_path.with_suffix(".partial")
             partial.write_text(json.dumps(res, indent=2) + "\n")
         partial.replace(rep_path)

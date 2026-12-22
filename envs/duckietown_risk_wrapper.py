@@ -718,10 +718,10 @@ class DuckietownRiskEnv:
 
         # Control Barrier Function (CBF) Lookahead White-Curb Safety Wall:
         # Predict lateral position 0.40s ahead using heading & speed:
-        #   In daffy, moving LEFT (+phi) decreases d -> d_pred = d - 0.40 * v_phys * sin(phi).
+        #   In daffy, positive phi points right and increases d -> d_pred = d + 0.40 * v_phys * sin(phi).
         # This fires BEFORE the car overshoots either white curb, forcing timely counter-steering!
         v_phys_now = v * self.max_v_phys
-        d_pred = float(gt["d"]) - 0.40 * v_phys_now * math.sin(float(gt["phi"]))
+        d_pred = float(gt["d"]) + 0.40 * v_phys_now * math.sin(float(gt["phi"]))
         d_eff_right = max(float(gt["d"]), d_pred)
         d_eff_left = min(float(gt["d"]), d_pred)
         curb_right_cost = float(np.clip((d_eff_right - 0.04) / 0.06, 0.0, 1.0))
@@ -780,6 +780,7 @@ class DuckietownRiskEnv:
             "laps": laps,
             "collision": gt["collision"],
             "off_road": is_off_road or gt["wrong_way"],
+            "invalid_pose": sim_out_of_road,
             "wrong_way": gt["wrong_way"],
             "run_stop_line": run_stop_line,
             "stop_completed": self.stop_completed_flag > 0.5,

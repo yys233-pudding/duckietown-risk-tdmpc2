@@ -17,7 +17,7 @@ def read(folder):
         for case in json.loads(path.read_text()):
             name, mode = case["map_name"], case["mode"]
             protocol = case.get("protocol", "legacy")
-            hashes.add((protocol, case.get("checkpoint_sha256")))
+            hashes.add((protocol, case.get("checkpoint_sha256"), case.get("preview_sha256"), case.get("turn_brake", False)))
             assert case["n_eps"] == len(case["episodes"]) > 0
             for ep in case["episodes"]:
                 k = (mode, name, ep.get("seed", ep["ep"]))
