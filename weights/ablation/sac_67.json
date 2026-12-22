@@ -1,0 +1,120 @@
+{
+  "arm": "sac",
+  "seed": 67,
+  "device": "mps",
+  "updates": 2000,
+  "horizon": 3,
+  "batch": 16,
+  "initial": "ceed0998d7e236666c466a209d3f5141f28891540224df3be092f61a55b0718f",
+  "schedule": "b38662c7791babe35d86a6680f3433c5d1f9f4ce256ae1eefeffda19ca5e239b",
+  "data": {
+    "loop_empty": {
+      "hash": "9de0c6a83457b928cdd58c89890d13fd2bc53fe62b9133581118e76824ffd1f7",
+      "episodes": 21,
+      "transitions": 4800,
+      "terminations": 2,
+      "held_out": 162
+    },
+    "ETHZ_loop": {
+      "hash": "cb6c1ba7425c282250bca297d1da0d83a03078fd161f072a62b6f06237601277",
+      "episodes": 22,
+      "transitions": 4800,
+      "terminations": 3,
+      "held_out": 85
+    },
+    "zigzag_dists": {
+      "hash": "6b080cbf63ea87271055ad56eae27a137c681da3aba444e6ac6917fcc32fc29a",
+      "episodes": 22,
+      "transitions": 4800,
+      "terminations": 2,
+      "held_out": 81
+    },
+    "4way": {
+      "hash": "798f91cc95e86c77a71158ec9526b45d5b668bb34e365c93183b8c5cd64751bf",
+      "episodes": 23,
+      "transitions": 4800,
+      "terminations": 6,
+      "held_out": 153
+    },
+    "udem1_empty": {
+      "hash": "98793eab195e9d81a23de07a4dbcacb2e2b0d9c7a91aca8270b620e59d65ae1f",
+      "episodes": 21,
+      "transitions": 4800,
+      "terminations": 1,
+      "held_out": 5
+    }
+  },
+  "log": [
+    {
+      "step": 1,
+      "seconds": 0.3,
+      "critic": 1.9681425094604492,
+      "actor": -0.2759031057357788
+    },
+    {
+      "step": 200,
+      "seconds": 12.8,
+      "critic": 0.44580426812171936,
+      "actor": -2.56072998046875
+    },
+    {
+      "step": 400,
+      "seconds": 24.8,
+      "critic": 0.1499273031949997,
+      "actor": -3.989978551864624
+    },
+    {
+      "step": 600,
+      "seconds": 37.2,
+      "critic": 0.1114867553114891,
+      "actor": -5.3806047439575195
+    },
+    {
+      "step": 800,
+      "seconds": 50.1,
+      "critic": 0.13001182675361633,
+      "actor": -6.903733730316162
+    },
+    {
+      "step": 1000,
+      "seconds": 61.9,
+      "critic": 0.14223486185073853,
+      "actor": -8.264623641967773
+    },
+    {
+      "step": 1200,
+      "seconds": 73.8,
+      "critic": 0.06929872184991837,
+      "actor": -9.793510437011719
+    },
+    {
+      "step": 1400,
+      "seconds": 86.7,
+      "critic": 0.111626036465168,
+      "actor": -10.898643493652344
+    },
+    {
+      "step": 1600,
+      "seconds": 103.7,
+      "critic": 0.13319970667362213,
+      "actor": -12.027715682983398
+    },
+    {
+      "step": 1800,
+      "seconds": 121.7,
+      "critic": 0.2438327521085739,
+      "actor": -13.53308391571045
+    },
+    {
+      "step": 2000,
+      "seconds": 135.7,
+      "critic": 0.42896825075149536,
+      "actor": -15.07325553894043
+    }
+  ],
+  "val_mae": [
+    0.3442596197128296,
+    0.3467582166194916
+  ],
+  "sha256": "991d43179fa0456299c096c9e072ab18fd1cf059d2eb42cd3b22b21584740526"
+}

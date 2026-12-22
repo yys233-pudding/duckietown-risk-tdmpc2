@@ -524,7 +524,7 @@ class RiskAwareTDMPC2Agent:
         }
         return chosen.cpu().numpy(), plan_info
 
-    def update(self, batch: Dict[str, torch.Tensor], bc_weight: float = 0.0) -> Dict[str, float]:
+    def update(self, batch: Dict[str, torch.Tensor], bc_weight: float = 0.0, *, world_model: bool = True) -> Dict[str, float]:
         """Joint Risk-Aware TD-MPC2 world model + safe policy prior update (optional BC warmup during offline pretrain)."""
         self.model.train()
         imgs = batch["imgs"]         # (H+1, B, C, H_img, W_img)
@@ -578,26 +578,27 @@ class RiskAwareTDMPC2Agent:
                 w_t = rho ** t
                 a_t = actions[t]
 
-                # 1. Reward & Q discrete cross-entropy losses
-                rew_logits = self.model.reward_logits(z, a_t).float()
-                rew_target_dist = self.model.two_hot(rewards[t])
-                loss_rew = loss_rew + w_t * (-(rew_target_dist * F.log_softmax(rew_logits, dim=-1)).sum(dim=-1).mean())
-
-                q_logits = self.model.q_logits(z, a_t).float()  # (num_q, B, num_bins)
+                # Shared critic targets, BC, auxiliary labels and sequence weights.
+                q_logits = self.model.q_logits(z, a_t).float()
                 q_target_dist = self.model.two_hot(td_targets[t]).unsqueeze(0)
                 loss_q = loss_q + w_t * (-(q_target_dist * F.log_softmax(q_logits, dim=-1)).sum(dim=-1).mean())
 
-                # 2. Cost (BCE) & Conservative Cost Q (MSE) losses
-                c_logits = self.model.cost_logits(z, a_t).float()
-                loss_cost = loss_cost + w_t * F.binary_cross_entropy_with_logits(c_logits, costs[t])
-
-                qc_preds = self.model.cost_q_values(z, a_t).float()  # (num_cost_q, B, 1)
+                qc_preds = self.model.cost_q_values(z, a_t).float()
                 loss_qc = loss_qc + w_t * F.mse_loss(qc_preds, cost_td_targets[t].unsqueeze(0).expand_as(qc_preds))
 
-                # 3. Dynamics ensemble rollout consistency loss
-                z_next_mean, _, z_next_all = self.model.next_latent(z, a_t)
-                target_z = next_z_targets[t].unsqueeze(0).expand_as(z_next_all)
-                loss_cons = loss_cons + w_t * F.mse_loss(z_next_all.float(), target_z.float())
+                if world_model:
+                    rew_logits = self.model.reward_logits(z, a_t).float()
+                    rew_target_dist = self.model.two_hot(rewards[t])
+                    loss_rew = loss_rew + w_t * (-(rew_target_dist * F.log_softmax(rew_logits, dim=-1)).sum(dim=-1).mean())
+                    c_logits = self.model.cost_logits(z, a_t).float()
+                    loss_cost = loss_cost + w_t * F.binary_cross_entropy_with_logits(c_logits, costs[t])
+                    z_next_mean, _, z_next_all = self.model.next_latent(z, a_t)
+                    target_z = next_z_targets[t].unsqueeze(0).expand_as(z_next_all)
+                    loss_cons = loss_cons + w_t * F.mse_loss(z_next_all.float(), target_z.float())
+                else:
+                    # No model predictions or losses. Reuse the actual detached
+                    # successor already encoded for the Bellman targets.
+                    z_next_mean = next_z_targets[t]
 
                 # 4. Auxiliary perception supervision on predicted latent
                 loss_aux = loss_aux + w_t * F.mse_loss(self.model.aux_predict(z_next_mean).float(), aux_gts[t + 1])
