@@ -143,6 +143,7 @@ class DuckietownRiskEnv:
         self.env_cfg = cfg["env"]
         self.rew_cfg = cfg["reward"]
         self.mock = mock
+        self.driving_view = None  # optional center crop shared by control and scoring
 
         self.stage = int(self.env_cfg["stage"])
         self.frame_stack = int(self.env_cfg["frame_stack"])
@@ -571,6 +572,8 @@ class DuckietownRiskEnv:
                     rgb = self.base_env.render_obs()
                 except Exception:
                     pass
+                if self.driving_view is not None:
+                    rgb = self.driving_view(rgb)
                 gt = self._extract_gt_state(rgb, {})
                 if (not gt["off_road"]) and abs(gt["d"]) < 0.11 and abs(gt["phi"]) < 0.32 and gt["obs_dist"] > 0.72:
                     break
@@ -638,6 +641,8 @@ class DuckietownRiskEnv:
         rgb, _raw_rew, raw_done, raw_info = self.base_env.step(env_act)
         self.episode_steps += 1
 
+        if self.driving_view is not None:
+            rgb = self.driving_view(rgb)
         gt = self._extract_gt_state(rgb, raw_info)
 
         # --- Stop-line state machine (dense braking shaping prevents slow-rolling through red lines) ---

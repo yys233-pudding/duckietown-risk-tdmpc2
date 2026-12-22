@@ -93,7 +93,13 @@ def extract(root, output, subset, arms, weights):
         json.dump(cases, f, separators=(",", ":"), allow_nan=False)
 
 
-def audit_frames(r):
+def matched_distance(f):
+    u, v = f["stop"][0][:2]
+    visible = f["wide_vis"] if f["source"] in ("wide", "side") else f["projected"]
+    return next((gt for x, y, _, _, gt in visible if np.hypot(u - x, v - y) < 5), None)
+
+
+def audit_frames(r, memory_steps=0):
     frames = r.pop("frames")
     audit = r.pop("audit")
     if len(frames) != r["steps"] or [f["step"] for f in frames] != list(
@@ -104,13 +110,20 @@ def audit_frames(r):
     events = []
     remaining = 0
     complete = 0
+    last = None
     for f in frames:
+        # Remember only a primary STOP, never a detection during an active hold.
+        if f["primary"] != "stop" or remaining:
+            last = None
+        elif f["stop"]:
+            last = f
         if f["hold"] == 1:
             if (
                 remaining
-                or not f["stop"]
+                or last is None
+                or (last is not f and f["step"] - last["step"] >= memory_steps)
                 or f["primary"] != "stop"
-                or f["stop"][0][2] > 0.9505
+                or last["stop"][0][2] > 0.9505
             ):
                 raise ValueError(f"Unverified STOP {r['map']} {r['seed']} {f}")
             remaining = 30
@@ -120,12 +133,15 @@ def audit_frames(r):
                     map=r["map"],
                     seed=r["seed"],
                     step=f["step"],
-                    source=f["source"],
-                    dist_m=f["stop"][0][2],
+                    source=last["source"],
+                    dist_m=last["stop"][0][2],
+                    **({"evidence_step": last["step"]} if memory_steps else {}),
                     projected_dist_m=None,
                     frames=min(30, len(frames) - f["step"]),
                 )
             )
+            if last is not f:
+                events[-1]["projected_dist_m"] = matched_distance(last)
         if bool(remaining) != (f["mode"] == "STOP_2S") or (remaining and not f["zero"]):
             raise ValueError("Broken hold")
         if remaining:
@@ -133,14 +149,11 @@ def audit_frames(r):
             if not remaining:
                 complete += 1
         if f["stop"]:
-            u, v, d, _ = f["stop"][0]
-            visible = f["wide_vis"] if f["source"] == "wide" else f["projected"]
-            for x, y, _, _, gt in visible:
-                if np.hypot(u - x, v - y) < 5:
-                    if f["hold"] == 1:
-                        events[-1]["projected_dist_m"] = gt
-                    errors.append(abs(d - gt))
-                    break
+            gt = matched_distance(f)
+            if gt is not None:
+                if f["hold"] == 1:
+                    events[-1]["projected_dist_m"] = gt
+                errors.append(abs(f["stop"][0][2] - gt))
     if (
         complete != r["tag_stops2s"]
         or (remaining and not r["pending"])

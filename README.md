@@ -42,6 +42,12 @@ duckietown-risk-tdmpc2/
 
 ## 六图闭环仿真与复核
 
+### B+ 的 STOP 识别与路口绕障
+
+[实验报告与复现](docs/bplus.md) · [逐局变化](results/bplus/changes.csv) · [图表](results/bplus/comparison.pdf)
+
+固定 B+ 权重，关闭 MPPI，使用模拟器宽幅画面补检 STOP，并在左转时限制绕障偏移。原起点通过 147/162，原版为 124/162。新增起点通过 95/108，原版为 85/108。两批共 270 对试验，碰撞从 4 局降至 3 局，越界从 9 局降至 0 局。原起点多了 1 局红线违规。完整方案需要约 133° 水平视野，实车尚未验证。单独在原相机下使用路口控制，`udem1_empty` 通过 21/27，原版为 15/27。
+
 ### 几何监督、世界模型与在线 MPPI 的五组消融
 
 [实验报告与复现](docs/geometry_world.md) · [指标和图表](results/joint/) · [12 份新训练权重](weights/joint/)

@@ -178,19 +178,19 @@ def run_map_benchmark(
     cfg_env["env"]["domain_rand"] = False
     cfg_env["env"]["dynamics_rand"] = False
     cfg_env["env"]["randomize_obstacles"] = False
-    # Native 480x480 square HD camera: 1:1 aspect ratio matches 128x128 training FOV with ZERO squash
-    # while keeping razor-sharp 480x480 resolution for tag36h11 AprilTag decoding!
-    cfg_env["env"]["camera_width"] = 480
+    # For single wide-frame trials, keep the same 480-square driving and scoring crop.
+    cfg_env["env"]["camera_width"] = getattr(sign_trial, "camera_width", 480)
     cfg_env["env"]["camera_height"] = 480
 
     env = make_duckietown_env(cfg_env, mock=False)
+    env.driving_view = getattr(sign_trial, "driving_view", None)
     env.W = int(cfg_model["env"]["camera_width"])
     env.H = int(cfg_model["env"]["camera_height"])
 
     set_seed(seed)
     agent = None
     if joint is not None:
-        if preview or actor_only or sign_trial or not shared_red or mode != joint.mode:
+        if preview or actor_only or not shared_red or mode != joint.mode:
             raise ValueError("Incompatible joint controller configuration")
         agent = joint.agent
     elif mode == "pursuit":
@@ -246,6 +246,8 @@ def run_map_benchmark(
             _spawn_custom_layout(env, spec["obstacles"], dynamic_speed=0.0)
             spawn_roadside_apriltag_signs(env, spec["signs"])
             rgb = env.base_env.render_obs()
+            if env.driving_view is not None:
+                rgb = env.driving_view(rgb)
             chw = env._frame_to_chw(rgb)
             env._frames.clear()
             for _k in range(env.frame_stack):
@@ -438,6 +440,7 @@ def run_map_benchmark(
         }
         if sign_trial is not None:
             row["sign_audit"] = sign_trial.finish()
+            row["guard_count"] = getattr(recovery, "events", 0)
         ep_rows.append(row)
         if sc > best_score:
             best_score = sc
