@@ -1,0 +1,16 @@
+mode,map,seed,steps,tile,d,phi,obs_min,last_sign,coll,off,boundary,invalid_pose,wrong_way,sv,pending,incomplete_lap,missing_pass,missing_tag,missing_red
+mppi,4way,701,1000,straight,-0.149,0.2982,0.207,SLOW_CAUTION,0,0,0,0,0,0,1,0,0,0,0
+mppi,4way,783,1000,straight,-0.083,0.6108,0.192,CRUISE,0,0,0,0,0,0,0,0,0,1,0
+mppi,Caltech_loop01,783,800,curve_left,-0.0037,-0.1227,0.987,CRUISE,0,0,0,0,0,0,0,0,0,1,0
+mppi,Montreal_loop,742,144,straight,0.113,0.267,0.855,TURN_RIGHT,0,1,0,1,0,0,0,1,1,1,0
+mppi,Montreal_loop,783,634,straight,0.1169,0.3042,0.871,TURN_RIGHT,0,1,0,1,0,0,0,1,1,0,0
+mppi,small_loop,783,800,curve_left,-0.004,0.0238,0.257,CRUISE,0,0,0,0,0,0,0,0,0,1,0
+mppi,udem1_empty,742,71,3way_left,0.1304,0.406,0.646,CRUISE,0,1,1,0,0,0,0,1,1,1,0
+mppi,udem1_empty,783,1000,straight,-0.0111,-0.0926,0.309,STOP_2S,0,0,0,0,0,0,1,0,0,0,0
+policy,4way,701,1000,straight,-0.1502,0.3243,0.174,SLOW_CAUTION,0,0,0,0,0,0,1,0,0,0,0
+policy,4way,783,1000,straight,-0.1818,0.2609,0.194,CRUISE,0,0,0,0,0,0,0,0,0,1,0
+policy,Caltech_loop01,783,800,curve_left,-0.0012,-0.0293,0.994,CRUISE,0,0,0,0,0,0,0,0,0,1,0
+policy,Montreal_loop,742,145,straight,0.1169,0.2907,0.868,TURN_RIGHT,0,1,0,1,0,0,0,1,1,1,0
+policy,Montreal_loop,783,647,straight,0.1159,0.2835,0.865,TURN_RIGHT,0,1,0,1,0,0,0,1,1,0,0
+policy,small_loop,783,800,curve_left,-0.0089,0.1108,0.222,CRUISE,0,0,0,0,0,0,0,0,0,1,0
+policy,udem1_empty,742,69,3way_left,0.1304,0.6003,0.671,CRUISE,0,1,1,0,0,0,0,1,1,1,0

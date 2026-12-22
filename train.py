@@ -26,6 +26,7 @@ import torch
 import yaml
 
 from buffers import SequenceReplayBuffer
+from scripts.benchmark_metrics import PassCounter
 from envs import PIDWarmstartPolicy, make_duckietown_env
 from envs.duckietown_risk_wrapper import STAGE_DEFAULT_MAPS
 from models import RiskAwareTDMPC2Agent
@@ -131,7 +132,8 @@ def evaluate(
         had_collision = False
         had_off_road = False
         had_stop_viol = False
-        was_blocking = False
+        counter = PassCounter(getattr(env.base_env, "objects", []))
+        stopped = False
         ep_overtakes = 0
         ep_frames: list[np.ndarray] = []
 
@@ -152,9 +154,9 @@ def evaluate(
             laps = float(info.get("laps", 0.0))
             lat_errors.append(abs(info["gt"]["d"]))
             is_blk = bool(info["gt"].get("has_blocking_obs", False))
-            if was_blocking and (not is_blk) and (not info["collision"]):
-                ep_overtakes += 1
-            was_blocking = is_blk
+            if counter.objects:
+                ep_overtakes = counter.update(env.base_env.cur_pos, env.base_env.cur_angle, info["collision"])
+            stopped |= bool(info["stop_completed"])
             had_collision = had_collision or info["collision"]
             had_off_road = had_off_road or info["off_road"]
             had_stop_viol = had_stop_viol or info["run_stop_line"]
@@ -177,6 +179,7 @@ def evaluate(
             and (not had_stop_viol)
             and (laps >= 1.00)
             and (ep_overtakes >= req_ot)
+            and (stage != 3 or stopped)
         )
         ep_successes += int(ep_success)
         ep_returns.append(ep_ret)
@@ -228,6 +231,7 @@ def collect_warmstart_data(
 ) -> None:
     """Collect 50% clean PID + 50% noisy risky edge trajectories so Risk Head sees hazards early."""
     pid = PIDWarmstartPolicy()
+    label_pid = PIDWarmstartPolicy()
     collected = 0
     ep_idx = 0
     # Under DR / Multi-Map / Dynamics-Rand, cap warmstart episodes at 180 steps so 12k steps span ~67 diverse worlds!
@@ -241,16 +245,17 @@ def collect_warmstart_data(
     while collected < num_steps:
         img, vec, info = env.reset()
         pid.reset_state()
+        label_pid.reset_state()
         done = False
         ep_steps = 0
         # 67% clean safe overtaking demonstrations + 33% noisy hazard-exploring rollouts
         noise_std = 0.04 if (ep_idx % 3 != 2) else 0.30
         while not done and collected < num_steps and ep_steps < ws_ep_cap:
-            expert_act = pid.act(info["gt"], vec=vec, noise_std=0.0)
+            expert_act = label_pid.act(info["gt"], vec=vec, noise_std=0.0)
             action = pid.act(info["gt"], vec=vec, noise_std=noise_std)
             next_img, next_vec, reward, cost, done, next_info = env.step(action)
             ep_steps += 1
-            trunc_done = done or (ep_steps >= ws_ep_cap)
+            trunc_done = done or (ep_steps >= ws_ep_cap) or collected + 1 == num_steps
             buffer.add(
                 img=img,
                 vec=vec,
@@ -259,6 +264,7 @@ def collect_warmstart_data(
                 cost=cost,
                 aux_gt=info["aux_gt"],
                 done=trunc_done,
+                final_obs=(next_img, next_vec, next_info["aux_gt"]),
                 expert_action=expert_act,
             )
             img, vec, info = next_img, next_vec, next_info
@@ -421,7 +427,8 @@ def main() -> None:
             reward=reward,
             cost=cost,
             aux_gt=info["aux_gt"],
-            done=done,
+            done=done or (eval_every > 0 and step % eval_every == 0),
+            final_obs=(next_img, next_vec, next_info["aux_gt"]),
             expert_action=expert_act,
         )
 

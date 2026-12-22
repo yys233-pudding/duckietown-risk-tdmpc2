@@ -351,15 +351,22 @@ class RiskTDMPC2DriverNode(DTROS):
             img_msg.data = buf.tobytes()
             self.pub_debug_img.publish(img_msg)
 
+    def _brake_and_reset(self) -> None:
+        self._publish_cmd(0.0, 0.0)
+        self.prev_action.fill(0.0)
+        self.agent.reset_planner()
+        self.stop_timer = 0
+
     def _step_control_once(self) -> Optional[Dict[str, Any]]:
         """Execute one deterministic 15 Hz perception -> AprilTag -> planning -> safety-filter -> publish tick."""
         now = time.monotonic()
         with self._lock:
             if self._latest_rgb is None or self._latest_rgb_full is None or len(self._frames) < self.frame_stack:
                 return None
-            img_age = now - self._last_img_time
+            frame_time = self._last_img_time
+            img_age = now - frame_time
             if img_age > self.watchdog_timeout_sec:
-                self._publish_cmd(0.0, 0.0)
+                self._brake_and_reset()
                 return {"watchdog_brake": True, "img_age_sec": round(img_age, 3)}
             stacked_img = np.concatenate(list(self._frames), axis=0)
             rgb_latest = self._latest_rgb.copy()
@@ -427,6 +434,11 @@ class RiskTDMPC2DriverNode(DTROS):
             sign_dec = SignDecision()
         apriltag_ms = (time.perf_counter() - t_at) * 1000.0
 
+        # A newer callback cannot make the frame used by this plan fresh.
+        img_age = time.monotonic() - frame_time
+        if img_age > self.watchdog_timeout_sec or not np.isfinite([v, omega]).all():
+            self._brake_and_reset()
+            return {"watchdog_brake": True, "img_age_sec": round(img_age, 3)}
         self._was_in_stop_zone = active_stop_zone
         self.prev_action = np.array([v, omega], dtype=np.float32)
         self.step_count += 1
@@ -464,7 +476,7 @@ class RiskTDMPC2DriverNode(DTROS):
             self._step_control_once()
         except Exception as exc:
             rospy.logerr_throttle(2.0, f"[RiskTDMPC2] Control tick error: {exc}")
-            self._publish_cmd(0.0, 0.0)
+            self._brake_and_reset()
 
     def _publish_cmd(self, v: float, omega: float) -> None:
         msg = Twist2DStamped()

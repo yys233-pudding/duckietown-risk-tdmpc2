@@ -1,0 +1,13 @@
+mode,map,n,ok,coll,off,sv,mean_distance_m
+policy,Montreal_loop,3,0,0,3,0,5.35
+policy,ETH_large_loop,3,3,0,0,0,13.05
+policy,small_loop,3,1,0,2,0,3.99
+policy,Caltech_loop01,3,0,2,1,0,2.9
+policy,udem1_empty,3,1,0,1,0,9.45
+policy,4way,3,0,0,3,0,3.88
+mppi,Montreal_loop,3,0,1,2,0,9.05
+mppi,ETH_large_loop,3,1,2,0,0,7.1
+mppi,small_loop,3,1,1,1,0,4.81
+mppi,Caltech_loop01,3,0,2,1,0,4.98
+mppi,udem1_empty,3,0,1,0,1,7.77
+mppi,4way,3,1,2,0,2,6.71

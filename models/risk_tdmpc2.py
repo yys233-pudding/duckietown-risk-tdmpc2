@@ -514,7 +514,7 @@ class RiskAwareTDMPC2Agent:
 
         # 4. Soft Emergency Slowdown ONLY on extreme imminent crash risk (never freeze steering!)
         if eval_mode and best_risk_val > emerg_thresh:
-            chosen[0] = torch.clamp(chosen[0] * 0.4, min=0.15)
+            chosen[0] = chosen[0] * 0.4
             failsafe_triggered = 1.0
 
         plan_info = {

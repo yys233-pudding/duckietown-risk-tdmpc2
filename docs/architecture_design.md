@@ -3,7 +3,7 @@
 > [!NOTE]
 > 本文档已锁定技术栈为 **`gym-duckietown` (`daffy` 分支) + Google Colab GPU（L4 / A100 / T4）+ Mac 代码维护**，面向 **Duckietown 单目视觉差速小车**（2 维连续控制 `[v, ω]`），覆盖**巡线跑圈、静/动态避障、识别 Stop 路标与红线停车**三大核心任务，采用 **Risk-Aware TD-MPC2（轻量隐空间动力学集成 + 语义辅助监督 + 风险过滤 MPPI）**。
 >
-> 配套可运行代码骨架位于：`/Users/smq/.gemini/antigravity/scratch/duckietown-risk-tdmpc2`
+> 本文为设计方案。训练预算和验收门槛是计划值，已测结果见[实验复核](experiment_audit.md)。
 
 ---
 
@@ -166,14 +166,10 @@ $$\mathcal{L}_{\text{total}} = \sum_{t=0}^{H-1} \lambda^t \Big( \alpha_1 \mathca
 
 在每个控制步，MPPI 规划时域 $H = 6\text{–}8$（对应未来约 0.5–0.8 秒），采样 $N = 128\text{–}256$ 条动作序列（其中 20% 由 $\pi_\theta$ 生成热启动，80% 由高斯分布采样），迭代 $J = 4$ 轮：
 
-1. **轨迹综合评估**：
-   - 任务回报：$\hat{J}_R(\tau) = \sum_{k=0}^{H-1}\gamma^k \hat{r}_k + \gamma^H \hat{Q}(\bar{z}_H, a_H)$
-   - 综合风险（显式安全代价 + 动力学集成不确定性）：
-     $$\hat{J}_{\text{risk}}(\tau) = \sum_{k=0}^{H-1}\gamma_c^k \Big(\hat{c}_k + \kappa_{\text{unc}} \cdot \sigma_{z,k}^2\Big) + \gamma_c^H \hat{Q}_c(\bar{z}_H, a_H)$$
-2. **风险过滤加权更新（Constrained MPPI）**：
-   - 设定安全阈值 $\delta$，筛选满足 $\hat{J}_{\text{risk}}(\tau) \le \delta$ 的安全轨迹集合 $\mathcal{T}_{\text{safe}}$：
-     - 若 $\mathcal{T}_{\text{safe}}$ 非空：仅在 $\mathcal{T}_{\text{safe}}$ 内按 $\exp(\tau_{\text{temp}}^{-1} \hat{J}_R(\tau))$ 做 Softmax 加权更新动作均值与方差；
-     - 若所有候选轨迹均不安全（$\mathcal{T}_{\text{safe}} = \emptyset$）：**切换为纯粹最小化风险模式**，选取 $\hat{J}_{\text{risk}}(\tau)$ 最小的逃生轨迹；若最小风险仍高于紧急阈值 $\delta_{\text{emerg}}$，触发 **Failsafe 平滑刹停**（`v -> 0, ω = 0`）。
+1. **任务回报**包含折扣奖励、相邻动作差的平方惩罚和终点 Q 集成均值。
+2. **风险分数**是各步代价预测与加权动力学方差之和的时间均值，加上终点最大 Cost-Q 乘以 `0.5 × (1 − gamma_cost)`。它没有经过碰撞概率校准。
+3. **动作选择**在风险阈值内按 `return − 0.5 × w_mppi_risk × risk` 打分。没有候选通过阈值时，对全部候选按 `return − w_mppi_risk × risk` 打分。取前 32 条或全部可用候选中较小的数量，按温度加权更新均值和标准差。
+4. **减速**在评估模式下，当最后一轮候选最小风险仍超过紧急阈值时，线速度命令乘 0.4。该逻辑不保证停止，也未重新验证加权平均后的动作。参见[实现](../models/risk_tdmpc2.py)。
 
 ---
 

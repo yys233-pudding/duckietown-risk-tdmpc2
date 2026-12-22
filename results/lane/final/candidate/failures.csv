@@ -1,0 +1,5 @@
+mode,map,seed,steps,tile,d,phi,obs_min,last_sign,coll,off,boundary,invalid_pose,wrong_way,sv,pending,incomplete_lap,missing_pass,missing_tag,missing_red
+mppi,4way,2601,1000,curve_left,-0.0053,0.0565,0.239,CRUISE,0,0,0,0,0,0,0,0,0,1,0
+mppi,udem1_empty,2642,39,3way_left,0.1317,0.3699,0.484,CRUISE,0,1,1,0,0,0,0,1,1,1,1
+policy,4way,2601,1000,straight,-0.0137,0.1591,0.212,CRUISE,0,0,0,0,0,0,0,0,0,1,0
+policy,udem1_empty,2642,40,3way_left,0.1387,0.3425,0.476,CRUISE,0,1,1,0,0,0,0,1,1,1,1

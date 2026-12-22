@@ -2,7 +2,7 @@
 """Offline unit test & latency benchmark for RiskTDMPC2DriverNode + AprilTag (tag36h11) perception.
 
 Verifies:
-  1. Loading real v8.1 (128x128) checkpoint (runs/v81_m4/hires_mppi/best.pt)
+  1. Loading real v8.2 (128x128) checkpoint (weights/v82_hires_overlay_128.pt)
   2. JPEG CompressedImage decoding -> 4-frame (12, 128, 128) RGB buffer + full-res 640x480 AprilTag scan
   3. Full Risk-Aware MPPI (`mppi`) & fast Policy Prior (`policy`) inference latency + AprilTag latency
   4. Real tag36h11 AprilTag recognition + official apriltagsDB.yaml lookup + 3D PnP distance + LED + rule arbiter:
@@ -15,7 +15,7 @@ Verifies:
 
 from __future__ import annotations
 
-import io
+import argparse
 import json
 import os
 import sys
@@ -24,7 +24,7 @@ import types
 from typing import Optional
 
 import numpy as np
-from PIL import Image
+import cv2
 
 
 def install_mock_ros(params: dict) -> dict:
@@ -154,9 +154,11 @@ def make_fake_jpeg(with_red_line: bool = False, tag_id: Optional[int] = None, ta
         th, tw = tag_img.shape[:2]
         y0, x0 = 155, 450
         img[y0 : y0 + th, x0 : x0 + tw] = tag_img
-    buf = io.BytesIO()
-    Image.fromarray(img).save(buf, format="JPEG", quality=92)
-    return buf.getvalue()
+    ok, encoded = cv2.imencode(".jpg", cv2.cvtColor(img, cv2.COLOR_RGB2BGR),
+                               [cv2.IMWRITE_JPEG_QUALITY, 92])
+    if not ok:
+        raise RuntimeError("Failed to encode synthetic camera frame")
+    return encoded.tobytes()
 
 
 def main() -> None:
@@ -164,6 +166,9 @@ def main() -> None:
     ckpt_path = os.path.join(repo_root, "weights/v82_hires_overlay_128.pt")
     if not os.path.isfile(ckpt_path):
         ckpt_path = os.path.join(repo_root, "runs/v82_l4/hires_overlay/best.pt")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ckpt", default=ckpt_path)
+    ckpt_path = os.path.abspath(parser.parse_args().ckpt)
     node_dir = os.path.join(os.path.dirname(__file__), "packages/risk_tdmpc2_driver/src")
     sys.path.insert(0, node_dir)
     sys.path.insert(0, repo_root)
@@ -172,7 +177,7 @@ def main() -> None:
     red_jpg = make_fake_jpeg(with_red_line=True)
 
     for mode in ("mppi", "policy"):
-        print(f"\n=== Testing RiskTDMPC2DriverNode (v8.1 128x128 + AprilTag) in mode='{mode}' ===")
+        print(f"\n=== Testing RiskTDMPC2DriverNode ({os.path.basename(ckpt_path)} + AprilTag) in mode='{mode}' ===")
         published = install_mock_ros(
             {
                 "~veh": "db21m",
@@ -212,7 +217,7 @@ def main() -> None:
         mean_at = float(np.mean(at_lat[1:]))
         print(
             f"  Normal driving ({mode}, CPU): infer={mean_ms:.2f} ms + apriltag={mean_at:.2f} ms "
-            f"(total={mean_ms+mean_at:.2f} ms, {1000.0/(mean_ms+mean_at):.1f} Hz) | "
+            f"(two components={mean_ms+mean_at:.2f} ms) | "
             f"last cmd=(v={published['cmds'][-1][0]:.3f} m/s, w={published['cmds'][-1][1]:.3f} rad/s)"
         )
 
@@ -255,9 +260,11 @@ def main() -> None:
             node.stop_cooldown = 0
             node.stop_completed_flag = 0.0
             completed = False
-            for _ in range(32):
+            for frame in range(1, 31):
                 node._cb_image(CompressedImage(data=red_jpg))
                 t = node._step_control_once()
+                assert published["cmds"][-1] == (0.0, 0.0)
+                assert t["stop_done"] == (frame == 30)
                 if t["stop_done"]:
                     completed = True
                     break
@@ -268,7 +275,16 @@ def main() -> None:
             t_wd = node._step_control_once()
             assert t_wd is not None and t_wd.get("watchdog_brake") is True
             assert published["cmds"][-1] == (0.0, 0.0)
-            print("  Camera watchdog E-brake: PASS (published v=0.0, omega=0.0 on stale frame)")
+            assert not node.prev_action.any()
+            original = node._infer_action
+            def delayed_inference(*args):
+                time.sleep(0.22)
+                return original(*args)
+            node._infer_action = delayed_inference
+            node._cb_image(CompressedImage(data=road_jpg))
+            assert node._step_control_once()["watchdog_brake"]
+            assert published["cmds"][-1] == (0.0, 0.0)
+            print("  Camera watchdog: PASS before and after inference")
 
     print("\nALL OFFLINE ROS1 + APRILTAG (tag36h11) NODE TESTS PASSED!")
 

@@ -1,0 +1,100 @@
+Schedule: 12000 1600 4000 800 64
+Phase 1: Warm start
+  [WARMSTART  3502/12000] eps= 12 colls= 1 offs= 1 svs= 2 stops2s= 5
+  [WARMSTART  6948/12000] eps= 24 colls= 3 offs= 1 svs= 3 stops2s=13
+  [WARMSTART 10139/12000] eps= 36 colls= 5 offs= 2 svs= 6 stops2s=17
+  [WARMSTART 12000/12000] eps= 44 colls= 6 offs= 3 svs= 7 stops2s=19
+Phase 2: Pretraining
+  [PRETRAIN   40/1600 terminals=8 | 105.0s] wm=1.632 cons=0.0039 q=0.227 cost=0.096 qc=0.113 aux=0.0188 lag=0.44
+  [PRETRAIN   80/1600 terminals=23 | 196.5s] wm=1.710 cons=0.0034 q=0.223 cost=0.092 qc=0.161 aux=0.0148 lag=0.39
+  [PRETRAIN  120/1600 terminals=32 | 279.7s] wm=1.662 cons=0.0037 q=0.211 cost=0.095 qc=0.142 aux=0.0171 lag=0.35
+  [PRETRAIN  160/1600 terminals=41 | 360.7s] wm=1.755 cons=0.0037 q=0.249 cost=0.113 qc=0.113 aux=0.0148 lag=0.31
+  [PRETRAIN  200/1600 terminals=49 | 441.8s] wm=1.531 cons=0.0035 q=0.238 cost=0.095 qc=0.090 aux=0.0123 lag=0.28
+  [PRETRAIN  240/1600 terminals=59 | 522.2s] wm=1.489 cons=0.0036 q=0.205 cost=0.101 qc=0.074 aux=0.0147 lag=0.24
+  [PRETRAIN  280/1600 terminals=71 | 603.4s] wm=1.617 cons=0.0033 q=0.235 cost=0.104 qc=0.094 aux=0.0158 lag=0.22
+  [PRETRAIN  320/1600 terminals=86 | 685.7s] wm=1.551 cons=0.0034 q=0.213 cost=0.094 qc=0.125 aux=0.0106 lag=0.19
+  [PRETRAIN  360/1600 terminals=90 | 768.4s] wm=1.486 cons=0.0034 q=0.224 cost=0.089 qc=0.091 aux=0.0120 lag=0.17
+  [PRETRAIN  400/1600 terminals=99 | 850.3s] wm=1.306 cons=0.0032 q=0.220 cost=0.083 qc=0.053 aux=0.0135 lag=0.15
+  [PRETRAIN  440/1600 terminals=113 | 932.8s] wm=1.330 cons=0.0033 q=0.206 cost=0.094 qc=0.047 aux=0.0138 lag=0.13
+  [PRETRAIN  480/1600 terminals=121 | 1015.9s] wm=1.405 cons=0.0034 q=0.207 cost=0.100 qc=0.069 aux=0.0109 lag=0.12
+  [PRETRAIN  520/1600 terminals=125 | 1098.3s] wm=1.447 cons=0.0033 q=0.203 cost=0.092 qc=0.103 aux=0.0118 lag=0.10
+  [PRETRAIN  560/1600 terminals=136 | 1181.1s] wm=1.406 cons=0.0033 q=0.195 cost=0.093 qc=0.083 aux=0.0129 lag=0.09
+  [PRETRAIN  600/1600 terminals=150 | 1263.9s] wm=1.394 cons=0.0034 q=0.233 cost=0.091 qc=0.059 aux=0.0115 lag=0.08
+  [PRETRAIN  640/1600 terminals=161 | 1346.2s] wm=1.346 cons=0.0032 q=0.208 cost=0.108 qc=0.039 aux=0.0136 lag=0.07
+  [PRETRAIN  680/1600 terminals=166 | 1427.7s] wm=1.277 cons=0.0033 q=0.202 cost=0.085 qc=0.059 aux=0.0069 lag=0.06
+  [PRETRAIN  720/1600 terminals=178 | 1518.6s] wm=1.334 cons=0.0032 q=0.233 cost=0.086 qc=0.061 aux=0.0077 lag=0.06
+  [PRETRAIN  760/1600 terminals=183 | 1604.1s] wm=1.180 cons=0.0032 q=0.220 cost=0.064 qc=0.039 aux=0.0098 lag=0.05
+  [PRETRAIN  800/1600 terminals=195 | 1691.0s] wm=1.342 cons=0.0032 q=0.206 cost=0.103 qc=0.045 aux=0.0074 lag=0.05
+  [PRETRAIN  840/1600 terminals=204 | 1775.6s] wm=1.444 cons=0.0036 q=0.210 cost=0.092 qc=0.085 aux=0.0115 lag=0.05
+  [PRETRAIN  880/1600 terminals=215 | 1863.8s] wm=1.383 cons=0.0033 q=0.206 cost=0.108 qc=0.051 aux=0.0093 lag=0.05
+  [PRETRAIN  920/1600 terminals=222 | 1949.6s] wm=1.386 cons=0.0032 q=0.213 cost=0.094 qc=0.071 aux=0.0100 lag=0.05
+  [PRETRAIN  960/1600 terminals=231 | 2035.0s] wm=1.319 cons=0.0033 q=0.227 cost=0.087 qc=0.056 aux=0.0082 lag=0.05
+  [PRETRAIN 1000/1600 terminals=243 | 2119.7s] wm=1.167 cons=0.0032 q=0.202 cost=0.071 qc=0.041 aux=0.0111 lag=0.05
+  [PRETRAIN 1040/1600 terminals=248 | 2205.7s] wm=1.348 cons=0.0033 q=0.205 cost=0.111 qc=0.038 aux=0.0109 lag=0.05
+  [PRETRAIN 1080/1600 terminals=261 | 2287.9s] wm=1.290 cons=0.0033 q=0.233 cost=0.074 qc=0.065 aux=0.0085 lag=0.05
+  [PRETRAIN 1120/1600 terminals=270 | 2369.5s] wm=1.155 cons=0.0032 q=0.210 cost=0.070 qc=0.041 aux=0.0080 lag=0.05
+  [PRETRAIN 1160/1600 terminals=279 | 2457.0s] wm=1.267 cons=0.0035 q=0.210 cost=0.093 qc=0.038 aux=0.0083 lag=0.05
+  [PRETRAIN 1200/1600 terminals=286 | 2537.8s] wm=1.354 cons=0.0033 q=0.220 cost=0.098 qc=0.059 aux=0.0061 lag=0.05
+  [PRETRAIN 1240/1600 terminals=293 | 2617.1s] wm=1.237 cons=0.0034 q=0.198 cost=0.092 qc=0.041 aux=0.0071 lag=0.05
+  [PRETRAIN 1280/1600 terminals=303 | 2696.7s] wm=1.441 cons=0.0035 q=0.219 cost=0.111 qc=0.056 aux=0.0092 lag=0.05
+  [PRETRAIN 1320/1600 terminals=317 | 2776.9s] wm=1.379 cons=0.0033 q=0.210 cost=0.113 qc=0.045 aux=0.0072 lag=0.05
+  [PRETRAIN 1360/1600 terminals=332 | 2857.2s] wm=1.300 cons=0.0030 q=0.190 cost=0.100 qc=0.054 aux=0.0064 lag=0.05
+  [PRETRAIN 1400/1600 terminals=342 | 2936.6s] wm=1.262 cons=0.0031 q=0.198 cost=0.100 qc=0.036 aux=0.0087 lag=0.05
+  [PRETRAIN 1440/1600 terminals=350 | 3016.7s] wm=1.263 cons=0.0033 q=0.209 cost=0.099 qc=0.037 aux=0.0065 lag=0.05
+  [PRETRAIN 1480/1600 terminals=358 | 3097.8s] wm=1.372 cons=0.0033 q=0.188 cost=0.118 qc=0.053 aux=0.0062 lag=0.05
+  [PRETRAIN 1520/1600 terminals=363 | 3179.5s] wm=1.308 cons=0.0034 q=0.210 cost=0.085 qc=0.069 aux=0.0062 lag=0.05
+  [PRETRAIN 1560/1600 terminals=375 | 3260.5s] wm=1.280 cons=0.0033 q=0.207 cost=0.071 qc=0.080 aux=0.0085 lag=0.05
+  [PRETRAIN 1600/1600 terminals=382 | 3350.9s] wm=1.133 cons=0.0032 q=0.216 cost=0.074 qc=0.032 aux=0.0069 lag=0.05
+Phase 3: Online MPPI
+  [ONLINE  100/4000 | upd=50 | 114.0s] eps= 0 colls= 0 offs= 0 svs= 0 S_red= 0 ot= 0 | wm=1.245 cost=0.083 aux=0.0101
+  [ONLINE  200/4000 | upd=100 | 230.3s] eps= 2 colls= 1 offs= 1 svs= 0 S_red= 0 ot= 0 | wm=1.371 cost=0.106 aux=0.0070
+  [ONLINE  300/4000 | upd=150 | 346.5s] eps= 2 colls= 1 offs= 1 svs= 0 S_red= 0 ot= 0 | wm=1.257 cost=0.086 aux=0.0096
+  [ONLINE  400/4000 | upd=200 | 470.1s] eps= 4 colls= 1 offs= 3 svs= 0 S_red= 0 ot= 0 | wm=1.313 cost=0.085 aux=0.0104
+  [ONLINE  500/4000 | upd=250 | 591.9s] eps= 5 colls= 1 offs= 4 svs= 0 S_red= 0 ot= 0 | wm=1.222 cost=0.093 aux=0.0084
+  [ONLINE  600/4000 | upd=300 | 714.3s] eps= 5 colls= 1 offs= 4 svs= 0 S_red= 1 ot= 0 | wm=1.198 cost=0.083 aux=0.0066
+  [ONLINE  700/4000 | upd=350 | 837.9s] eps= 5 colls= 1 offs= 4 svs= 0 S_red= 1 ot= 0 | wm=1.213 cost=0.086 aux=0.0102
+  [ONLINE  800/4000 | upd=400 | 960.6s] eps= 5 colls= 1 offs= 4 svs= 0 S_red= 1 ot= 0 | wm=1.157 cost=0.080 aux=0.0092
+  [ONLINE  900/4000 | upd=450 | 1093.6s] eps= 5 colls= 1 offs= 4 svs= 0 S_red= 2 ot= 0 | wm=1.316 cost=0.088 aux=0.0079
+  [ONLINE 1000/4000 | upd=500 | 1224.7s] eps= 5 colls= 1 offs= 4 svs= 0 S_red= 2 ot= 0 | wm=1.176 cost=0.080 aux=0.0058
+  [ONLINE 1100/4000 | upd=550 | 1354.7s] eps= 7 colls= 1 offs= 5 svs= 0 S_red= 2 ot= 0 | wm=1.414 cost=0.096 aux=0.0083
+  [ONLINE 1200/4000 | upd=600 | 1478.4s] eps= 7 colls= 1 offs= 5 svs= 0 S_red= 2 ot= 0 | wm=1.236 cost=0.080 aux=0.0063
+  [ONLINE 1300/4000 | upd=650 | 1602.2s] eps= 7 colls= 1 offs= 5 svs= 0 S_red= 2 ot= 0 | wm=1.141 cost=0.081 aux=0.0051
+  [ONLINE 1400/4000 | upd=700 | 1724.9s] eps= 8 colls= 2 offs= 5 svs= 0 S_red= 2 ot= 0 | wm=1.409 cost=0.099 aux=0.0065
+  [ONLINE 1500/4000 | upd=750 | 1842.6s] eps= 9 colls= 2 offs= 6 svs= 0 S_red= 2 ot= 0 | wm=1.416 cost=0.091 aux=0.0066
+  [ONLINE 1600/4000 | upd=800 | 1963.5s] eps=10 colls= 2 offs= 7 svs= 0 S_red= 3 ot= 0 | wm=1.389 cost=0.107 aux=0.0073
+  [ONLINE 1700/4000 | upd=850 | 2089.5s] eps=10 colls= 2 offs= 7 svs= 0 S_red= 3 ot= 0 | wm=1.323 cost=0.089 aux=0.0076
+  [ONLINE 1800/4000 | upd=900 | 2204.3s] eps=10 colls= 2 offs= 7 svs= 0 S_red= 3 ot= 0 | wm=1.087 cost=0.068 aux=0.0095
+  [ONLINE 1900/4000 | upd=950 | 2319.9s] eps=10 colls= 2 offs= 7 svs= 0 S_red= 3 ot= 1 | wm=1.367 cost=0.094 aux=0.0075
+  [ONLINE 2000/4000 | upd=1000 | 2436.2s] eps=10 colls= 2 offs= 7 svs= 0 S_red= 3 ot= 1 | wm=1.436 cost=0.086 aux=0.0113
+  [ONLINE 2100/4000 | upd=1050 | 2554.1s] eps=10 colls= 2 offs= 7 svs= 0 S_red= 3 ot= 1 | wm=1.395 cost=0.091 aux=0.0083
+  [ONLINE 2200/4000 | upd=1100 | 2673.7s] eps=11 colls= 2 offs= 7 svs= 0 S_red= 3 ot= 1 | wm=1.475 cost=0.111 aux=0.0067
+  [ONLINE 2300/4000 | upd=1150 | 2789.5s] eps=12 colls= 3 offs= 7 svs= 0 S_red= 3 ot= 1 | wm=1.404 cost=0.101 aux=0.0060
+  [ONLINE 2400/4000 | upd=1200 | 2899.6s] eps=12 colls= 3 offs= 7 svs= 0 S_red= 3 ot= 1 | wm=1.387 cost=0.094 aux=0.0085
+  [ONLINE 2500/4000 | upd=1250 | 3012.9s] eps=12 colls= 3 offs= 7 svs= 0 S_red= 3 ot= 1 | wm=1.334 cost=0.086 aux=0.0098
+  [ONLINE 2600/4000 | upd=1300 | 3127.4s] eps=12 colls= 3 offs= 7 svs= 0 S_red= 4 ot= 1 | wm=1.379 cost=0.084 aux=0.0068
+  [ONLINE 2700/4000 | upd=1350 | 3245.2s] eps=12 colls= 3 offs= 7 svs= 0 S_red= 5 ot= 1 | wm=1.505 cost=0.109 aux=0.0088
+  [ONLINE 2800/4000 | upd=1400 | 3363.8s] eps=13 colls= 4 offs= 7 svs= 0 S_red= 5 ot= 1 | wm=1.341 cost=0.100 aux=0.0081
+  [ONLINE 2900/4000 | upd=1450 | 3483.0s] eps=13 colls= 4 offs= 7 svs= 0 S_red= 5 ot= 1 | wm=1.371 cost=0.092 aux=0.0081
+  [ONLINE 3000/4000 | upd=1500 | 3603.0s] eps=13 colls= 4 offs= 7 svs= 0 S_red= 6 ot= 1 | wm=1.389 cost=0.084 aux=0.0099
+  [ONLINE 3100/4000 | upd=1550 | 3724.2s] eps=13 colls= 4 offs= 7 svs= 0 S_red= 6 ot= 1 | wm=1.253 cost=0.068 aux=0.0065
+  [ONLINE 3200/4000 | upd=1600 | 3846.7s] eps=13 colls= 4 offs= 7 svs= 0 S_red= 7 ot= 1 | wm=1.301 cost=0.093 aux=0.0096
+  [ONLINE 3300/4000 | upd=1650 | 3969.7s] eps=13 colls= 4 offs= 7 svs= 0 S_red= 7 ot= 1 | wm=1.233 cost=0.082 aux=0.0087
+  [ONLINE 3400/4000 | upd=1700 | 4092.8s] eps=14 colls= 4 offs= 7 svs= 0 S_red= 7 ot= 1 | wm=1.187 cost=0.078 aux=0.0052
+  [ONLINE 3500/4000 | upd=1750 | 4212.3s] eps=15 colls= 5 offs= 7 svs= 0 S_red= 7 ot= 1 | wm=1.534 cost=0.086 aux=0.0084
+  [ONLINE 3600/4000 | upd=1800 | 4331.6s] eps=15 colls= 5 offs= 7 svs= 0 S_red= 7 ot= 1 | wm=1.423 cost=0.070 aux=0.0078
+  [ONLINE 3700/4000 | upd=1850 | 4452.3s] eps=16 colls= 6 offs= 7 svs= 0 S_red= 7 ot= 1 | wm=1.231 cost=0.083 aux=0.0063
+  [ONLINE 3800/4000 | upd=1900 | 4573.4s] eps=17 colls= 6 offs= 8 svs= 0 S_red= 8 ot= 1 | wm=1.251 cost=0.073 aux=0.0078
+  [ONLINE 3900/4000 | upd=1950 | 4695.6s] eps=17 colls= 6 offs= 8 svs= 0 S_red= 8 ot= 1 | wm=1.249 cost=0.089 aux=0.0072
+  [ONLINE 4000/4000 | upd=2000 | 4818.1s] eps=17 colls= 6 offs= 8 svs= 0 S_red= 9 ot= 1 | wm=1.262 cost=0.083 aux=0.0069
+Phase 4: Head updates
+  [POLISH  80/800 | 136.1s] wm=1.284 q=0.187 cost=0.095 qc=0.056
+  [POLISH 160/800 | 268.4s] wm=1.297 q=0.189 cost=0.106 qc=0.040
+  [POLISH 240/800 | 400.6s] wm=1.327 q=0.194 cost=0.093 qc=0.074
+  [POLISH 320/800 | 534.7s] wm=1.145 q=0.191 cost=0.074 qc=0.051
+  [POLISH 400/800 | 669.7s] wm=1.484 q=0.223 cost=0.114 qc=0.064
+  [POLISH 480/800 | 805.5s] wm=1.338 q=0.210 cost=0.088 qc=0.072
+  [POLISH 560/800 | 941.4s] wm=1.350 q=0.209 cost=0.100 qc=0.061
+  [POLISH 640/800 | 1076.8s] wm=1.268 q=0.206 cost=0.088 qc=0.057
+  [POLISH 720/800 | 1214.9s] wm=1.205 q=0.205 cost=0.090 qc=0.037
+  [POLISH 800/800 | 1358.5s] wm=1.239 q=0.208 cost=0.080 qc=0.060
+[SAVED] /output/full/model/latest.pt (step=48900) in 9765.4s total!

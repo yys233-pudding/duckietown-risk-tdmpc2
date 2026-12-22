@@ -2,17 +2,18 @@
 """Generate publication-quality (300 DPI PNG + Vector PDF) experimental figures
 from real 4-stage Risk-Aware TD-MPC2 training logs and verified FULL-LAP closed-loop videos.
 
-Outputs (in ./figures/ and copied to artifact dir):
+Outputs (in ./figures/):
   1. fig1_training_curves.{png,pdf}        -- 2x2 Curriculum Learning Dynamics (WM Loss, Aux MSE, Return, Dual Multiplier)
-  2. fig2_benchmark_and_ablation.{png,pdf} -- 1x3 Full-Lap Benchmark, Key Safety Ablations & Real-Time ROS1 Latency
+  2. fig2_benchmark_and_ablation.{png,pdf} -- 1x3 Full-Lap Benchmark, Historical Comparisons & Timing
   3. fig3_qualitative_filmstrip.{png,pdf}  -- 4-Row Native-Aspect Full-Lap Qualitative Montage from Real Eval Videos
 """
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 import re
-import shutil
 import subprocess
 import tempfile
 from typing import Dict, List
@@ -26,9 +27,8 @@ from PIL import Image
 
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+HISTORY = Path(REPO_ROOT) / "results" / "history"
 FIG_DIR = os.path.join(REPO_ROOT, "figures")
-ARTIFACT_DIR = "/Users/smq/.gemini/antigravity/brain/28984fc4-2e60-4095-99b9-eed85a9752e3"
-
 # Publication styling (IEEE / ICRA / IROS aesthetic)
 plt.rcParams.update({
     "font.family": "sans-serif",
@@ -294,7 +294,7 @@ def plot_fig1_training_curves(logs: Dict[str, Dict[str, List[Dict[str, float]]]]
                 arrowprops=dict(arrowstyle="->", color=COLORS["s3"], lw=1.2),
                 fontsize=7.8, color=COLORS["s3"], fontweight="bold")
 
-    fig.suptitle("Risk-Aware TD-MPC2 (v6.2): Four-Stage Curriculum Learning Dynamics on Duckietown (daffy)",
+    fig.suptitle("Selected training runs by task (S1, v6.1, v3 and v6.2)",
                  fontsize=11.8, fontweight="bold", y=0.975)
 
     for ext in ("png", "pdf"):
@@ -305,15 +305,15 @@ def plot_fig1_training_curves(logs: Dict[str, Dict[str, List[Dict[str, float]]]]
 
 
 def plot_fig2_benchmark_and_ablation() -> None:
-    """1x3 Full-Lap Benchmark, Key Safety Ablations & Real-Time ROS1 Latency."""
+    """1x3 Full-Lap Benchmark, Historical Comparisons & Timing."""
     fig, axes = plt.subplots(1, 3, figsize=(14.6, 4.45), dpi=300)
     fig.subplots_adjust(wspace=0.45, left=0.055, right=0.98, top=0.83, bottom=0.18)
 
     # --- Panel (a): 4-Stage Full-Lap Showcase & Curb Safety ---
     ax = axes[0]
     stages = ["Stage 1\nLane Follow", "Stage 2 (v6.1)\nStatic OT", "Stage 3 (v3)\n2s Stop", "Stage 4 (v6.2)\nDyn. OT+DR"]
-    # Best verified continuous lap progress (S1/S2/S4 in full 360-deg laps; S3 normalized 3/3 intersections = 1.00)
-    best_laps = [1.05, 1.19, 1.00, 1.15]
+    # Best verified continuous lap progress (S1/S2/S4 in full 360-deg laps; S3 reports stops only)
+    best_laps = [1.05, 1.19, np.nan, 1.15]
     eval_ret = [375.9, 432.0, 243.7, 169.6]
     bar_cols = [COLORS["s1"], COLORS["s2"], COLORS["s3"], COLORS["s4"]]
 
@@ -323,7 +323,7 @@ def plot_fig2_benchmark_and_ablation() -> None:
     bar_txt = ["1.05 lap\n0% off", "1.19 lap\n0% off", "3/3 stops\n0% viol", "1.15 lap\n5 OT"]
     for b, val, txt in zip(bars, best_laps, bar_txt):
         ax.text(b.get_x() + b.get_width() / 2.0, 0.22, txt,
-                ha="center", va="bottom", fontsize=6.8, fontweight="bold", color="white", zorder=4)
+                ha="center", va="bottom", fontsize=6.8, fontweight="bold", color="white" if np.isfinite(val) else "#333333", zorder=4)
 
     ax2 = ax.twinx()
     ax2.plot(x, eval_ret, color="#222222", marker="D", markersize=5.2, linewidth=1.6, linestyle=":",
@@ -332,7 +332,7 @@ def plot_fig2_benchmark_and_ablation() -> None:
         ax2.text(xi, rv + 18, f"{rv:.0f}", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color="#222222",
                  bbox=dict(boxstyle="round,pad=0.14", fc="white", ec="#CCCCCC", lw=0.5, alpha=0.92), zorder=6)
 
-    ax.set_title("(a) 4-Stage Full-Lap Verification & Return")
+    ax.set_title("(a) Historical Best Laps & Return")
     ax.set_xticks(x)
     ax.set_xticklabels(stages, fontsize=7.9)
     ax.set_ylabel("Verified Full-Lap Completion (laps)")
@@ -343,7 +343,7 @@ def plot_fig2_benchmark_and_ablation() -> None:
     ax.legend(loc="upper left", fontsize=7.2)
     ax2.legend(loc="upper right", fontsize=7.2)
 
-    # --- Panel (b): Key Safety & Full-Lap Ablations ---
+    # --- Panel (b): Key Safety & Historical Comparisons ---
     ax = axes[1]
     metrics = [
         "S3 Stop\nComp. (↑)",
@@ -362,7 +362,7 @@ def plot_fig2_benchmark_and_ablation() -> None:
     x = np.arange(len(metrics))
     w = 0.35
     b1 = ax.bar(x - w / 2, base_vals, width=w, color="#A8B5C2", edgecolor="#333333", linewidth=0.7,
-                label="Ablated Baseline", zorder=3)
+                label="Earlier setting", zorder=3)
     b2 = ax.bar(x + w / 2, ours_vals, width=w, color=COLORS["s3"], edgecolor="#222222", linewidth=0.7,
                 label="Proposed (v6.1 / v6.2)", zorder=3)
 
@@ -375,7 +375,7 @@ def plot_fig2_benchmark_and_ablation() -> None:
         ax.text(bar.get_x() + bar.get_width() / 2.0, bar.get_height() + 2.2, lbl,
                 ha="center", va="bottom", fontsize=7.4, fontweight="bold", color="#00664B")
 
-    ax.set_title("(b) Safety & Full-Lap Ablation Study")
+    ax.set_title("(b) Historical Safety Comparisons")
     ax.set_xticks(x)
     ax.set_xticklabels(metrics, fontsize=7.9)
     ax.set_ylabel("Percentage (%)")
@@ -402,7 +402,7 @@ def plot_fig2_benchmark_and_ablation() -> None:
         ax.text(ms + 1.8, b.get_y() + b.get_height() / 2.0, f"{ms:.1f} ms\n({hz})",
                 va="center", ha="left", fontsize=7.8, fontweight="bold", color="#222222")
 
-    ax.set_title("(c) Real-Robot ROS1 Inference Latency")
+    ax.set_title("(c) Reported Timing (mixed hardware)")
     ax.set_yticks(y)
     ax.set_yticklabels(configs, fontsize=7.9)
     ax.invert_yaxis()
@@ -411,7 +411,7 @@ def plot_fig2_benchmark_and_ablation() -> None:
     ax.grid(True, axis="x", zorder=0)
     ax.legend(loc="lower right", fontsize=7.4)
 
-    fig.suptitle("Full-Lap Quantitative Benchmark, Safety Ablations, and Real-Time ROS1 Profiling (v6.2)",
+    fig.suptitle("Historical comparisons across versions and settings (v1 to v6.2)",
                  fontsize=11.8, fontweight="bold", y=0.97)
 
     for ext in ("png", "pdf"):
@@ -464,7 +464,7 @@ def plot_fig3_qualitative_filmstrip() -> None:
             4,
         ),
         (
-            "Stage 3 (v3) — Stop Sign 2.0s Full Stop (3 Consecutive Intersections, v=0.00 Hold | 100% Compliance)",
+            "Stage 3 (v3) — Red-line stopping example (3 intersections, historical controller)",
             vids["s3"],
             [1.5, 2.5, 4.5, 10.5, 12.5, 18.5],
             6,
@@ -485,7 +485,12 @@ def plot_fig3_qualitative_filmstrip() -> None:
             sub_gs = gridspec.GridSpecFromSubplotSpec(1, ncols, subplot_spec=outer[r_idx], wspace=0.035)
             for c_idx, ts in enumerate(times):
                 ax = fig.add_subplot(sub_gs[0, c_idx])
-                img = extract_frame_ffmpeg(vpath, ts, tmp_dir, f"r{r_idx}_c{c_idx}")
+                tag = f"r{r_idx}_c{c_idx}"
+                frame = HISTORY / "frames" / f"{tag}_{ts:.1f}.png"
+                if frame.exists():
+                    img = Image.open(frame).convert("RGB")
+                else:
+                    img = extract_frame_ffmpeg(vpath, ts, tmp_dir, tag)
                 ax.imshow(img)
                 ax.set_xticks([])
                 ax.set_yticks([])
@@ -496,7 +501,7 @@ def plot_fig3_qualitative_filmstrip() -> None:
                 if c_idx == 0:
                     ax.set_title(row_title, loc="left", fontsize=9.6, fontweight="bold", pad=5.0, color="#111111")
 
-    fig.suptitle("Qualitative Full-Lap Closed-Loop Rollout Montage Across All Four Duckietown (daffy) Stages",
+    fig.suptitle("Selected Closed-Loop Rollout Montage Across All Four Duckietown (daffy) Stages",
                  fontsize=12.3, fontweight="bold", y=0.975)
 
     for ext in ("png", "pdf"):
@@ -508,23 +513,11 @@ def plot_fig3_qualitative_filmstrip() -> None:
 
 def main() -> None:
     os.makedirs(FIG_DIR, exist_ok=True)
-    logs = load_all_logs()
+    archive = HISTORY / "training.json"
+    logs = json.loads(archive.read_text()) if archive.exists() else load_all_logs()
     plot_fig1_training_curves(logs)
     plot_fig2_benchmark_and_ablation()
     plot_fig3_qualitative_filmstrip()
-
-    # Copy PNGs into artifact directory for direct embedding in deployment & results artifact
-    os.makedirs(ARTIFACT_DIR, exist_ok=True)
-    for name in (
-        "fig1_training_curves.png",
-        "fig2_benchmark_and_ablation.png",
-        "fig3_qualitative_filmstrip.png",
-    ):
-        src = os.path.join(FIG_DIR, name)
-        dst = os.path.join(ARTIFACT_DIR, name)
-        shutil.copy2(src, dst)
-        print(f"Copied to artifact dir: {dst}")
-
 
 if __name__ == "__main__":
     main()

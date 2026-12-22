@@ -194,10 +194,10 @@ def spawn_roadside_apriltag_signs(
 
 def main() -> None:
     set_seed(200)
-    out_dir = Path("/workspace/runs/v81_m4/eval")
+    out_dir = Path("runs/repaired/demo")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    cfg = yaml.safe_load(open("/workspace/runs/v81_m4/hires_mppi/config_v81.yaml", "r", encoding="utf-8"))
+    cfg = yaml.safe_load(open("configs/v81_mppi.yaml", "r", encoding="utf-8"))
     cfg_env = yaml.safe_load(yaml.safe_dump(cfg))
     cfg_env["env"]["stage"] = 2
     cfg_env["env"]["map_name"] = "loop_empty"
@@ -213,11 +213,11 @@ def main() -> None:
     env.W = 128
     env.H = 128
     agent = RiskAwareTDMPC2Agent(cfg, device=torch.device("cpu"))
-    agent.load("/workspace/runs/v81_m4/hires_mppi/best.pt")
+    agent.load("weights/v81_hires_mppi_128.pt")
 
     # Match gym-duckietown 640x480 camera projection (~375px effective focal length for 0.063m tag)
     detector = AprilTagSignDetector(
-        db_path="/workspace/configs/apriltagsDB.yaml",
+        db_path="configs/apriltagsDB.yaml",
         tag_size_m=0.065,
         camera_intrinsics=(375.0, 375.0, 320.0, 240.0),
         min_area_px=120.0,
