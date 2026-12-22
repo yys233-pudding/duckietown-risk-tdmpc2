@@ -16,7 +16,6 @@ Verifies:
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import os
 import sys
@@ -25,7 +24,7 @@ import types
 from typing import Optional
 
 import numpy as np
-from PIL import Image
+import cv2
 
 
 def install_mock_ros(params: dict) -> dict:
@@ -155,9 +154,11 @@ def make_fake_jpeg(with_red_line: bool = False, tag_id: Optional[int] = None, ta
         th, tw = tag_img.shape[:2]
         y0, x0 = 155, 450
         img[y0 : y0 + th, x0 : x0 + tw] = tag_img
-    buf = io.BytesIO()
-    Image.fromarray(img).save(buf, format="JPEG", quality=92)
-    return buf.getvalue()
+    ok, encoded = cv2.imencode(".jpg", cv2.cvtColor(img, cv2.COLOR_RGB2BGR),
+                               [cv2.IMWRITE_JPEG_QUALITY, 92])
+    if not ok:
+        raise RuntimeError("Failed to encode synthetic camera frame")
+    return encoded.tobytes()
 
 
 def main() -> None:
