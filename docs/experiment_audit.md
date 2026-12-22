@@ -1,6 +1,33 @@
 # Duckietown 闭环实验记录
 
-## 可支持的结论
+## 完整微调与配对评估 · 2026-12-22
+
+**候选模型减少了碰撞，也增加了越界或逆行。保留研究用权重，不提升为默认模型。** 两组各跑了 36 局。每组覆盖 6 张地图、2 种控制模式和 3 个种子。按地图、模式和种子配对，36 对初始位姿完全匹配。测试使用相同的 v8.2 推理配置。两个版本在城镇任务上均为 0/12，尚不能支持实车安全性结论。
+
+![完整配对结果](../results/full/comparison.png)
+
+| 权重 | 控制模式 | 通过 | 碰撞 | 越界或逆行 | 红线标记 |
+|---|---|---:|---:|---:|---:|
+| 原始 v8.2 | Policy | 1/18 | 10/18 | 6/18 | 3/18 |
+| 完整微调 | Policy | 3/18 | 1/18 | 13/18 | 1/18 |
+| 原始 v8.2 | MPPI | 3/18 | 12/18 | 2/18 | 3/18 |
+| 完整微调 | MPPI | 3/18 | 8/18 | 5/18 | 3/18 |
+| 原始 v8.2 | 合计 | 4/36 | 22/36 | 8/36 | 6/36 |
+| 完整微调 | 合计 | 6/36 | 9/36 | 18/36 | 4/36 |
+
+- 5 对由失败转为通过，3 对由通过转为失败，1 对均通过，27 对均失败。每个条件仅三个起点。相同条件的两种控制模式共享种子，这些计数不宜视作独立重复试验。
+- 原版碰撞而候选模型未碰撞的 13 对中，7 对改为越界或逆行。仿真在越界时会提前结束，车辆可能没有继续接近后续障碍。发生碰撞或越界或逆行的局数为 30/36 和 27/36。红线标记可与其他失败同时出现。
+- 候选模型在 ETH_large_loop 通过 4/6 局，原版为 1/6。small_loop 从 2/6 降到 1/6。Caltech_loop01 两版本均为 0/6。下一轮优先检查越界前的横向误差、转向命令和提前终止；控制采集、模型初始化与预算后再做单变量实验。
+
+[36 对逐局数据](../results/full/pairs.csv) · [基线记录](../results/full/baseline/) · [候选记录](../results/full/candidate/) · [完整训练配置](../results/full/training.yaml) · [训练日志摘录](../results/full/training.txt)
+
+![完整训练中的损失记录](../results/full/training.png)
+
+训练从 v8.1 的第 44,500 步开始，完成 4,400 次更新，耗时 9,765 秒。12,000 步预采集来自 44 个回合，含 6 次碰撞、3 次越界或逆行。1,600 次离线更新共采到 382 个终止样本，包含重复采样和截断。在线 4,000 步完成 2,000 次更新，最后冻结编码器再更新 800 次。曲线展示记录时的批次，未做平滑或补点。
+
+评估使用完整训练文件 `runs/repaired/full/model/latest.pt`，SHA-256 为 `f1c93a50d14154ac23aee7042aada3938745901964c5d8b03308bba05f8381a9`。供复核的[推理权重](../weights/obstag_v2_candidate_128.pt)保留主模型、目标网络、对偶变量和配置，已验证张量逐项相等，SHA-256 为 `a9c5c3ff7392182bdcb598d5eb2b6ef888454806de0dbbc431dad2768aee2600`。两份文件都记录第 48,900 步，原版也使用同一步号，比较时以哈希区分。
+
+## 修复前的历史结果
 
 v8.2 在部分起点能完成包含障碍、路标及停车的仿真任务。历史六图测试中，Policy 与 MPPI 分别通过 3/18 局，两者在四张未参加该轮微调的环道上各通过 3/12 局。两种模式在城镇均为 0/6。记录不足以说明 MPPI 在该任务上整体更安全。地图反复用于开发和版本比较，不能当作独立盲测集。
 
@@ -49,12 +76,15 @@ v8.2 在部分起点能完成包含障碍、路标及停车的仿真任务。历
 
 ```bash
 python -m unittest discover -s tests
+python -m scripts.report_obstag results/full/candidate --baseline results/full/baseline
+python -m scripts.plot_paired results/full
+python deploy_ros1_daffy/test_node_offline.py --ckpt weights/obstag_v2_candidate_128.pt
 python -m scripts.report_obstag results/legacy --plot
 python -m scripts.report_obstag results/baseline --plot
 python -m scripts.report_obstag results/pilot --baseline results/baseline --plot
 python -m scripts.plot_paper_figures
 python -m scripts.plot_fig4_generalization
-bash scripts/run_repaired.sh runs/repaired/full
+bash scripts/run_repaired.sh runs/repaired/repeat
 ```
 
 完整流程从发布的 v8.1 微调，同步修改了回放、控制和采集，无法单独归因。训练种子 82，预采集 12,000 步，离线 1,600 次更新，在线 4,000 步每两步更新一次，最后 800 次更新冻结编码器。只比较最后的权重，不挑选最佳种子。每张地图每种模式使用 701、742、783 三个种子。输出包含 `model/latest.pt`、`pipeline.log`、两组逐局 JSON、CSV 和图表。只有完成配对验证后才写入 `DONE`。该流程不会修改发布权重。

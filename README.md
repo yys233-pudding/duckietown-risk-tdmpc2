@@ -42,19 +42,22 @@ duckietown-risk-tdmpc2/
 
 ## 六图闭环仿真与复核
 
-原版 v8.2 在固定障碍和 AprilTag 联合测试中，Policy 与 MPPI 均通过 **3/18 局**。两种模式在 Montreal 各通过 1/3，在 ETH_large 各通过 2/3，在另外四图均为 0/3。4way 上 MPPI 三局都绕行满一圈且无碰撞或越界，同时三局都触发了红线违规标记。精选视频只展示单局行为。
+2026-12-22 完成从 v8.1 出发的 4,400 次更新。以发布的 v8.2 为基线，在同一套 ObsTag-v2 评估中运行 72 局，覆盖六张地图、两种控制模式和三个起点种子。36 对初始位姿均匹配。
 
-修复后的 ObsTag-v2 首轮单起点配对试跑中，原版 v8.2 通过 4/12 局，小规模微调通过 1/12 局。小规模权重未替换发布模型。
+**完整微调通过 6/36 局，原版通过 4/36 局。** 碰撞从 22 局降至 9 局，越界或逆行从 8 局增至 18 局。两组在城镇均为 0/12。候选模型保留用于研究，不更改默认部署权重。
 
-![原版逐图结果](results/legacy/outcomes.png)
+![完整配对结果](results/full/comparison.png)
+
+[逐对结果](results/full/pairs.csv) · [训练曲线](results/full/training.png) · [候选推理权重](weights/obstag_v2_candidate_128.pt)
 
 [逐局数据、方法、限制和复现步骤](docs/experiment_audit.md) · [历史版本与部署记录](docs/deployment_and_results.md) · [架构设计](docs/architecture_design.md)
 
-图 1–4 展示早期版本。图 2、4 中的历史数值由人工摘录，图 3 是精选视频帧。修复后的 ObsTag-v2 使用独立判定，不能直接和旧协议相减。仓库中的三个发布权重均来自修复前。所有性能结论限于仿真或离线测试，实车端到端安全性未验证。
+图 1–4 展示早期版本。图 2、4 中的历史数值由人工摘录，图 3 是精选视频帧。修复后的 ObsTag-v2 使用独立判定，不能直接和旧协议相减。原有三个发布权重保持不变。所有性能结论限于仿真或离线测试，实车端到端安全性未验证。
 
 ## 快速上手
 
 ### 1. 预训练权重选型（`weights/`）
+- `weights/obstag_v2_candidate_128.pt`：完整微调候选，仅供实验对比。
 - `weights/v82_hires_overlay_128.pt`（历史基线）：`128×128`，在 udem1_empty、4way、loop_empty、ETHZ_loop 和 zigzag_dists 上微调；
 - `weights/v81_hires_mppi_128.pt`：`128×128`，Q/cost 反事实补训版，用作修复后微调的起点；
 - `weights/stage4_v63_smooth_84.pt`：`84×84` 轻量化平滑版，适合树莓派等极低算力板卡。
@@ -81,9 +84,10 @@ python3 test_node_offline.py
 
 ```bash
 python3 -m unittest discover -s tests
+python3 -m scripts.plot_paired results/full
 python3 -m scripts.report_obstag results/legacy --plot
 python3 train.py --mock --stage 2 --warmstart_steps 48 --batch_size 4 --pretrain_updates 2 --total_steps 8 --eval_every 0 --save_dir runs/mock
 python3 -m scripts.demo_apriltag_closedloop
 python3 -m scripts.eval_unseen_obs_apriltag --mode both --out_dir runs/v82_eval
-bash scripts/run_repaired.sh runs/repaired/full
+bash scripts/run_repaired.sh runs/repaired/repeat
 ```

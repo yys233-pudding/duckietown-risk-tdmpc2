@@ -15,6 +15,7 @@ Verifies:
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import os
@@ -164,6 +165,9 @@ def main() -> None:
     ckpt_path = os.path.join(repo_root, "weights/v82_hires_overlay_128.pt")
     if not os.path.isfile(ckpt_path):
         ckpt_path = os.path.join(repo_root, "runs/v82_l4/hires_overlay/best.pt")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ckpt", default=ckpt_path)
+    ckpt_path = os.path.abspath(parser.parse_args().ckpt)
     node_dir = os.path.join(os.path.dirname(__file__), "packages/risk_tdmpc2_driver/src")
     sys.path.insert(0, node_dir)
     sys.path.insert(0, repo_root)
@@ -172,7 +176,7 @@ def main() -> None:
     red_jpg = make_fake_jpeg(with_red_line=True)
 
     for mode in ("mppi", "policy"):
-        print(f"\n=== Testing RiskTDMPC2DriverNode (v8.2 128x128 + AprilTag) in mode='{mode}' ===")
+        print(f"\n=== Testing RiskTDMPC2DriverNode ({os.path.basename(ckpt_path)} + AprilTag) in mode='{mode}' ===")
         published = install_mock_ros(
             {
                 "~veh": "db21m",

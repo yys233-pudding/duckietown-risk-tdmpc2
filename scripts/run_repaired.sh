@@ -24,4 +24,5 @@ for arm in baseline candidate; do
     python -m scripts.report_obstag "$out/$arm" --plot
 done
 python -m scripts.report_obstag "$out/candidate" --baseline "$out/baseline"
+python -m scripts.plot_paired "$out"
 echo "Complete" > "$out/DONE"
