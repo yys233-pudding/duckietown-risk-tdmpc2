@@ -418,6 +418,11 @@ class RiskAwareTDMPC2Agent:
         img_t = torch.from_numpy(img).unsqueeze(0).to(device=self.device, dtype=torch.float32) / 255.0
         vec_t = torch.from_numpy(vec).unsqueeze(0).to(device=self.device, dtype=torch.float32)
         z0 = self.model.encode(img_t, vec_t, augment=False)  # (1, D)
+        return self.plan_from_latent(z0, vec_t, eval_mode)
+
+    @torch.no_grad()
+    def plan_from_latent(self, z0: torch.Tensor, vec_t: torch.Tensor, eval_mode: bool):
+        """Share an encoded observation with the geometric control head."""
 
         H = int(self.mppi_cfg["horizon"])
         N = int(self.mppi_cfg["num_samples"] if eval_mode else self.mppi_cfg.get("train_num_samples", self.mppi_cfg["num_samples"]))

@@ -24,7 +24,7 @@ B = 16
 
 
 class FixedReplay:
-    def __init__(self, folder):
+    def __init__(self, folder, holdout=1):
         groups = []
         self.manifest = {}
         for i, name in enumerate(MAPS):
@@ -32,7 +32,7 @@ class FixedReplay:
                 group = {k: raw[k] for k in raw.files}
             ep = group.pop("episode")
             group["episode"] = ep + 100000 * i
-            group["val"] = ep == ep.max()
+            group["val"] = ep > ep.max() - holdout
             groups.append(group)
             digest = hashlib.sha256()
             for key in sorted(group):
@@ -42,7 +42,7 @@ class FixedReplay:
                 episodes=int(ep.max() + 1),
                 transitions=int(len(ep) - ep.max() - 1),
                 terminations=int(group["dones"].sum()),
-                held_out=int(group["val"].sum() - 1),
+                held_out=int(group["val"].sum() - holdout),
             )
         self.init({key: np.concatenate([g[key] for g in groups]) for key in groups[0]})
 
@@ -59,7 +59,9 @@ class FixedReplay:
 
     def imgs(self, idx, device):
         frames = np.maximum(idx[..., None] + np.arange(-3, 1), self.first[idx, None])
-        x = self.data["frames"][frames].reshape(*idx.shape, 12, 128, 128)
+        x = self.data["frames"][frames].reshape(
+            *idx.shape, 12, *self.data["frames"].shape[-2:]
+        )
         return torch.from_numpy(x).to(device=device, dtype=torch.float32) / 255.0
 
     def batch(self, starts, device):

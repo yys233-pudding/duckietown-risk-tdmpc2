@@ -63,7 +63,11 @@ class RedBrake:
 class LaneRecovery:
     """Hybrid controller for daffy static obstacles and fixed camera intrinsics."""
 
-    def __init__(self, path):
+    def __init__(self, path=None):
+        if path is None:
+            self.model = None
+            self.reset()
+            return
         self.model = LanePreview()
         self.model.load_state_dict(
             torch.load(path, map_location="cpu", weights_only=True)["net"]
@@ -110,6 +114,10 @@ class LaneRecovery:
 
         image = cv2.resize(rgb, (64, 64), interpolation=cv2.INTER_AREA)
         pred = self.model(torch.from_numpy(image).permute(2, 0, 1)[None])[0]
+        return self.follow(pred, rgb, vec, action, speed_cap, failsafe)
+
+    def follow(self, pred, rgb, vec, action, speed_cap, failsafe=False):
+        """Use a shared head prediction instead of running a second visual encoder."""
         d, phi, y1, y2, _, cos1, cos2, _, _, _, prox, _ = pred.tolist()
         prob, other = pred[8:10].sigmoid().tolist()
         shift = self.shift(prob, 1 - prox, float(vec[0]), other)

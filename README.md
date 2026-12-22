@@ -42,6 +42,12 @@ duckietown-risk-tdmpc2/
 
 ## 六图闭环仿真与复核
 
+### 几何监督、世界模型与在线 MPPI 的五组消融
+
+[实验报告与复现](docs/geometry_world.md) · [指标和图表](results/joint/) · [12 份新训练权重](weights/joint/)
+
+六图配对仿真中，关闭 MPPI 后，基础策略、几何监督、世界模型、联合训练的成功率分别为 38.27%、61.73%、45.06%、60.49%。联合训练相对单独几何监督没有稳定增益。补充实验将共享几何头接入 Pure Pursuit，几何监督组通过 124/162，碰撞 1/162，单线程模型推理中位数为 1.395 ms。结果仅适用于本轮 64×64 离线训练和模拟器配置。
+
 ### 冻结编码器和 AprilTag 停车实验
 
 [报告与复现](docs/frozen_and_signs.md) · [表格与图](results/probes/) · [新 Actor 权重](weights/frozen/)

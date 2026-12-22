@@ -161,6 +161,7 @@ def run_map_benchmark(
     shared_red: bool = False,
     actor_only: bool = False,
     sign_trial=None,
+    joint=None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     name = spec["name"]
@@ -188,7 +189,11 @@ def run_map_benchmark(
 
     set_seed(seed)
     agent = None
-    if mode == "pursuit":
+    if joint is not None:
+        if preview or actor_only or sign_trial or not shared_red or mode != joint.mode:
+            raise ValueError("Incompatible joint controller configuration")
+        agent = joint.agent
+    elif mode == "pursuit":
         if not preview or ckpt_path:
             raise ValueError("Pursuit requires only --preview")
     else:
@@ -202,7 +207,7 @@ def run_map_benchmark(
         else:
             agent.load(ckpt_path)
         agent.model.eval()
-    recovery = None
+    recovery = joint.recovery if joint is not None else None
     if preview:
         from models.lane_recovery import LaneRecovery
         recovery = LaneRecovery(preview)
@@ -214,6 +219,9 @@ def run_map_benchmark(
         min_area_px=100.0,
         max_dist_m=2.6,
     )
+    if joint is not None:
+        from perception.sim_stop import calibrated
+        detector = calibrated(75)
     arbiter = SignBehaviorArbiter(
         control_hz=15.0,
         stop_hold_sec=2.0,
@@ -302,7 +310,9 @@ def run_map_benchmark(
 
             stop_visible_frames += int(any(d.label == "stop" for d in dets))
             plan = {}
-            if mode == "pursuit":
+            if joint is not None:
+                act_raw, plan, pred = joint.infer(img, vec)
+            elif mode == "pursuit":
                 act_raw = None
             elif mode == "mppi":
                 act_raw, plan = agent.act(img, vec, eval_mode=True)
@@ -313,7 +323,9 @@ def run_map_benchmark(
                     z = agent.model.encode(o, vt, augment=False)
                     act_raw = agent.model.pi(z, deterministic=True)[0].squeeze(0).cpu().numpy()
 
-            if recovery:
+            if recovery and joint is not None:
+                v_cmd, w_cmd = recovery.follow(pred, rgb_full, vec, act_raw, dec.speed_cap, plan.get("failsafe"))
+            elif recovery:
                 v_cmd, w_cmd = recovery.correct(rgb_full, vec, act_raw, dec.speed_cap, plan.get("failsafe"))
             else:
                 v_cmd, w_cmd = map(float, act_raw)
