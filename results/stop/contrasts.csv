@@ -1,0 +1,5 @@
+split,pass_added,pass_removed,pass_pp,pass_lo,pass_hi,collision_added,collision_removed,collision_pp,collision_lo,collision_hi,off_added,off_removed,off_pp,off_lo,off_hi,violation_added,violation_removed,violation_pp,violation_lo,violation_hi
+original,12,0,7.407,2.469,12.963,0,1,-0.617,-1.852,0.0,0,0,0.0,0.0,0.0,0,4,-2.469,-4.321,-0.617
+additional,8,5,2.778,-4.63,10.185,0,0,0.0,0.0,0.0,0,0,0.0,0.0,0.0,0,1,-0.926,-2.778,0.0
+known,20,5,5.556,0.741,10.741,0,1,-0.37,-1.111,0.0,0,0,0.0,0.0,0.0,0,5,-1.852,-3.333,-0.741
+fresh,3,0,5.556,0.0,12.963,0,0,0.0,0.0,0.0,1,1,0.0,-3.704,3.704,0,1,-1.852,-5.556,0.0

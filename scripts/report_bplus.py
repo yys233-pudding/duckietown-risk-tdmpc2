@@ -24,9 +24,9 @@ def expected():
                     yield a, m, s, packet
 
 
-def extract(root, output):
+def extract(root, output, cases=None):
     with gzip.open(output, "wt", compresslevel=5) as f:
-        for a, m, s, packet in expected():
+        for a, m, s, packet in (expected() if cases is None else cases):
             folder = root / a / str(s) / m
             run = json.loads((folder / f"{packet}.json").read_text())
             for ep in run["episodes"]:
@@ -51,8 +51,9 @@ def checked(run, hashes, ref, cfg):
         run[k] for k in ("variant", "map_name", "training_seed", "packet")
     )
     key = (a, m, s, packet)
-    if a not in GROUPS or run["sensor"] not in (
-        (1440,) if a == "both" else (480, "calibrated")
+    wide = a in ("both", "route")
+    if a not in (*GROUPS, "route") or run["sensor"] not in (
+        (1440,) if wide else (480, "calibrated")
     ):
         raise ValueError(key)
     expected_opts = dict(
@@ -99,16 +100,17 @@ def checked(run, hashes, ref, cfg):
                 raise ValueError((key, i, "baseline mismatch", mismatch))
         if a == "base" and r["guard_count"]:
             raise ValueError("unexpected guard")
-        if a == "both":
+        if wide:
             for frame in r["frames"]:
                 if frame["source"] == "side" and (
                     frame["native"] or not frame["wide"] or not frame["sampled"]
                 ):
                     raise ValueError((key, i, "side detection"))
-        events = audit_frames(r, memory_steps=12)
+        events = audit_frames(r, memory_steps=0 if a == "route" else 12)
         r["side_triggers"] = sum(e["source"] == "side" for e in events)
         r["unmatched_triggers"] = sum(e["projected_dist_m"] is None for e in events)
         for event in events:
+            event.setdefault("evidence_step", event["step"])
             stops.append(dict(split=r["split"], training_seed=s, **event))
         rows.append(r)
     return key, rows, stops

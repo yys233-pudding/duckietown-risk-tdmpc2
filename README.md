@@ -42,6 +42,12 @@ duckietown-risk-tdmpc2/
 
 ## 六图闭环仿真与复核
 
+### B+ 的停车控制与逐帧复评
+
+[实验报告](docs/stop_control.md) · [逐局变化](results/stop/changes.csv) · [图表](results/stop/comparison.pdf) · [逐次 STOP 审计](results/stop/stops.csv)
+
+在宽幅相机与路口控制上增加按车道归属触发的 STOP、驶离判断、红线提前减速和斜向起步校正。沿用三组 B+ 权重和原有时限。已知起点从 242/270 提高至 257/270（95.19%），碰撞从 3 局降至 2 局。独立新起点从 43/54 提高至 46/54（85.19%），碰撞仍为 2 局。两批新版均未观察到红线违规。95% 只在参与调参的已知组达到。
+
 ### B+ 的 STOP 识别与路口绕障
 
 [实验报告与复现](docs/bplus.md) · [逐局变化](results/bplus/changes.csv) · [图表](results/bplus/comparison.pdf)

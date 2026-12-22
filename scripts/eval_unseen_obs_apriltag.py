@@ -308,8 +308,6 @@ def run_map_benchmark(
             for d in dets:
                 seen_ids[d.tag_id] = d.label
 
-            dec = arbiter.update(dets, red_line_visible=False)
-
             stop_visible_frames += int(any(d.label == "stop" for d in dets))
             plan = {}
             if joint is not None:
@@ -325,6 +323,11 @@ def run_map_benchmark(
                     z = agent.model.encode(o, vt, augment=False)
                     act_raw = agent.model.pi(z, deterministic=True)[0].squeeze(0).cpu().numpy()
 
+            route = getattr(sign_trial, "control", None)
+            if route is not None:
+                dec = route.update(arbiter, dets, pred, vec, rgb_full)
+            else:
+                dec = arbiter.update(dets, red_line_visible=False)
             if recovery and joint is not None:
                 v_cmd, w_cmd = recovery.follow(pred, rgb_full, vec, act_raw, dec.speed_cap, plan.get("failsafe"))
             elif recovery:
@@ -335,6 +338,8 @@ def run_map_benchmark(
                     v_cmd, w_cmd = 0., 0.
             if act_raw is not None:
                 raw_change += abs(w_cmd - float(act_raw[1]))
+            if route is not None:
+                v_cmd, w_cmd = route.speed(v_cmd, w_cmd)
             requested_w = w_cmd
             v_cmd, w_cmd = arbiter.apply_to_action(v_cmd, w_cmd, dec)
             if turn_brake and (dec.forbid_left or dec.forbid_right):
@@ -381,6 +386,8 @@ def run_map_benchmark(
             trace[-1].update(v_exec=round(float(vec[0]), 3), w_exec=round(float(vec[1]), 3))
             steps += 1
             ot = counter.update(env.base_env.cur_pos, env.base_env.cur_angle, info["collision"])
+            if hasattr(sign_trial, "after_step"):
+                sign_trial.after_step(vec, info)
             if info["run_stop_line"]:
                 violation_steps.append(steps)
             sd = bool(info.get("stop_completed", False))

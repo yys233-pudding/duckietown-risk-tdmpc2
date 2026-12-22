@@ -15,7 +15,7 @@ def evaluate(args):
     root = args.out / args.mode / str(args.seed) / args.map
     root.mkdir(exist_ok=True, parents=True)
     opt = "calibrated"
-    if args.mode in ("turn", "both"):
+    if args.mode in ("turn", "both", "route"):
         from models.junction import JunctionRecovery
 
         controller.recovery = JunctionRecovery()
@@ -25,7 +25,11 @@ def evaluate(args):
         out = root / f"{packet}.json"
         if out.exists():
             raise FileExistsError(out)
-        if args.mode in ("wide", "both"):
+        if args.mode in ("route", "both"):
+            from scripts.stop_trial import StopTrial
+
+            trial = StopTrial(opt, root, args.capture, active=args.mode == "route")
+        elif args.mode == "wide":
             from scripts.bplus_camera import WideAudit
 
             trial = WideAudit(opt, root, args.capture)
