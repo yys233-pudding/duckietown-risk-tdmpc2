@@ -1,12 +1,23 @@
-# Duck1 · B+ route 实机适配
+# Run B+ route on a Duckiebot
 
-本目录提供独立的 ROS1 Noetic 入口，保留原版完整 TD-MPC2 驱动。实机目录为 `~/tdmpc2`。使用 Jetson Nano 上已有的 `risk-tdmpc2-daffy:arm64v8` 镜像、Python 3.8 和 `np/` 中的 ARM64 NumPy 1.24.4。运行时只读挂载新版文件，绕开镜像内的旧版启动入口。车上未设置自动驾驶开机自启。
+**Start with the camera test.** It reads images and logs the commands the controller would choose. It never creates a velocity publisher. The only onboard result so far is this test. We haven’t tested powered driving, physical STOP signs, braking or obstacle avoidance on the robot.
 
-## 选择与验证
+This adapter runs separately from the [original ROS1 driver](../). It uses the encoder, policy and geometry head from [B_31](../../weights/joint/B_31.json), plus the junction, sign detection and stop controllers. See the [architecture guide](../../docs/architecture/README.md) for the full path.
 
-固定 [B_31](../../weights/joint/B_31.json)，加载 encoder、policy、aux_head，使用 B+ 的 RouteStop、SideStop 和 JunctionRecovery。三组权重来自同一轮训练，31 在[既有仿真复评](../../results/stop/by_seed.csv)的已知组为 86/90，新起点为 16/18，两组均无碰撞。这里用已知评估结果选择部署候选，不能作为另一次独立性能验证。权重 SHA-256 为 `aee1251d52a3d235fc97ffc9f3928130e39a4174774d1ac796adacc90e904122`。
+## Prepare the package
 
-登录 duck1 后，用下面的命令复测。默认模式只订阅相机，不创建速度发布器。日志的 proposed_v 与 proposed_w 是候选动作，控制器用上一候选动作推演状态。
+The tested robot was named `duck1`. It ran ROS1 Noetic on a Jetson Nano with Python 3.8, the local Docker image `risk-tdmpc2-daffy:arm64v8` and ARM64 NumPy 1.24.4 in `~/tdmpc2/np/`. The package depends on that image and NumPy installation. The scripts use the robot name in their topics. Check those names before using another robot.
+
+Use the [v10.0 release archive](https://github.com/yys233-pudding/duckietown-risk-tdmpc2/releases/tag/v10.0) or build it from the repository root. The offline test runs on the development machine.
+
+```bash
+PYTHONPATH=. python3 deploy_ros1_daffy/bplus/test_offline.py
+bash deploy_ros1_daffy/bplus/package.sh > bplus.tar.gz
+```
+
+Unpack the archive into the prepared directory on the robot. The root should contain `SHA256SUMS`, `test-bplus.sh`, `weights/` and the separately installed `np/` directory. The container mounts the directory read-only and bypasses the old entry point. This setup does not start autonomous driving on boot.
+
+## Run the camera test on the robot
 
 ```bash
 cd ~/tdmpc2
@@ -14,22 +25,40 @@ sha256sum --quiet -c SHA256SUMS
 ./test-bplus.sh 120
 ```
 
-[实机测试记录](onboard.jsonl)包含 120 帧测试的采样日志和汇总。Jetson CPU 上取得 12.67 Hz，每步计算中位数 61.82 ms，P95 为 105.67 ms。未因超出时限丢弃已处理的帧。相机发布 30 Hz，控制器只取最新帧，控制上限 15 Hz。没有验证车轮响应、实车循迹、识别实体 STOP、红线停车或避障性能。
+Check the final log entry for `"command_publisher": false` and 120 processed frames. The controller uses its previous proposed command to update its internal state. The logged `proposed_v` and `proposed_w` describe what the controller would request. The test does not measure wheel motion.
 
-## 相机视野
+| Measurement | [Recorded camera test](onboard.jsonl) |
+|---|---:|
+| Camera stream / controller limit | 30 Hz / 15 Hz |
+| Frames processed per second | 12.67 |
+| Median / 95th percentile compute time | 61.82 / 105.67 ms |
+| Processed frames rejected as stale | 0 |
 
-| 输入 | 水平 | 垂直 |
+The controller always takes the newest available frame. A zero stale count does not mean it processed every incoming image.
+
+## How much of the road can it see?
+
+| Image | Horizontal view | Vertical view |
 |---|---:|---:|
-| 实机 640 × 480 原始 JPEG，默认内参估计 | 116.97° | 86.71° |
-| 仿真训练 480 × 480 缩放至 64 × 64 | 75° | 75° |
-| 仿真侧边检测 1440 × 480 | 133.04° | 75° |
+| Real 640 × 480 JPEG, estimated from default calibration | 116.97° | 86.71° |
+| Simulated center crop, 480 × 480 resized to 64 × 64 | 75° | 75° |
+| Simulated side detector, 1440 × 480 | 133.04° | 75° |
 
-ROS 话题为 `/duck1/camera_node/camera_info` 和 `/duck1/camera_node/image/compressed`。实机只找到 `default.yaml` 标定。根据 CameraInfo 的 K 和五参数 plumb_bob 畸变模型，沿光轴水平、垂直方向反求成像边缘角度。原始图像的视野估算不能替代用标定板对这台相机的实测。虚拟相机使用仿真焦距 312.77 px。中央 480 × 480 可完整映射，宽图有效像素约 70.93%，其余区域留黑。车载 dt-apriltags 与仿真 IPPE 的牌面法线方向相反，驱动已转换，并采用 65 mm 标签边长。仍需实测安装高度、俯仰、牌面朝向和物理标签尺寸。
+We used `/duck1/camera_node/camera_info` and `/duck1/camera_node/image/compressed`. Only `default.yaml` was available. We inverted the five-parameter plumb-bob model with the camera matrix K at the horizontal and vertical image edges. A calibration board is still needed to measure this particular camera.
 
-## 驾驶入口与边界
+At the simulated focal length of 312.77 pixels, the entire center crop fits. About 70.93% of the virtual wide image has source pixels. The rest stays black. A sign hidden there cannot be recovered by resizing. The driver converts the tag normal because the onboard dt-apriltags and simulated IPPE conventions point in opposite directions. It assumes 65 mm tags. Verify tag size and orientation, camera height and pitch before testing on a track.
 
-`start-fsm.sh` 为原手动 / 循迹切换器启动独立容器，初始模式为手动。已有 FSM 时不要再启动第二个。独立的 `drive-bplus.sh` 才会向 `/duck1/lane_controller_node/car_cmd` 发布速度，经 car_cmd_switch_node 仲裁。驾驶端必须先见到手动模式，再进入 LANE_FOLLOWING 并持续收到新鲜的 Joy 按钮 7 保持信号。按钮 6 优先，保持信号超过 0.4 秒或图像超过 0.35 秒则输出零。归一化动作按 0.10 m/s 和 0.638 rad/s 缩放。STOP 和红线至少保持 30 个控制周期，实际帧率低于 15 Hz 时会长于 2 秒。安全逻辑仅做过离线检查，实车首次带动力测试应架空车轮，确认实体急停、失联停车及方向。未验证前不要无人值守运行。
+## What changes in drive mode?
 
-## 从本地复现
+**Keep the wheels off the ground for the first powered checks.** Verify the physical emergency stop, loss of input, direction and motor response under supervision. The following safeguards have only been checked offline.
 
-在仓库根目录执行 `bash deploy_ros1_daffy/bplus/package.sh > bplus.tar.gz`。包内含运行文件、配置、B_31 权重及清单，依赖目标机现有的 ARM64 镜像和 `np/`。离线检查需在仓库根目录执行 `PYTHONPATH=. python3 deploy_ros1_daffy/bplus/test_offline.py`。
+1. `start-fsm.sh` starts a separate mode switch in manual mode. Skip it if a finite-state machine (FSM) is already running.
+2. Only `drive-bplus.sh` enables velocity publication to `/duck1/lane_controller_node/car_cmd`. The ROS `car_cmd_switch_node` decides which source controls the robot.
+3. The driver must observe manual mode first, then `LANE_FOLLOWING` with fresh joystick messages holding button 7. Button 6 takes priority. A hold signal older than 0.4 s or an image older than 0.35 s commands zero.
+4. The driver scales normalized commands by 0.10 m/s and 0.638 rad/s. A STOP or red-line hold lasts at least 30 control cycles, longer than two seconds below 15 Hz.
+
+## Why this checkpoint?
+
+In the [simulation breakdown](../../results/stop/by_seed.csv), seed 31 passed 86/90 known starts and 16/18 new starts with no collisions in either set. We picked it after seeing those scores. They cannot serve as an independent test of the chosen model.
+
+B_31 SHA-256 is `aee1251d52a3d235fc97ffc9f3928130e39a4174774d1ac796adacc90e904122`.

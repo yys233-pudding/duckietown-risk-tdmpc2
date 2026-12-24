@@ -1,83 +1,84 @@
-# Duckietown 绕障与车道恢复实验
+# How the car finds its lane again after passing an obstacle
 
-**在六张仿真地图的 108 对起点与控制模式比较中，最终版通过 81/108（75.0%），上轮候选通过 21/108（19.4%）。碰撞从 30 局降至 1 局，越界或航向超限从 51 局降至 5 局。** 本次训练了车道和双侧障碍物预瞄网络，冻结上轮 TD-MPC2 权重，增加前视转向、红线制动和转向受限时的减速。未修改成功条件，未替换 ROS 实车默认控制器。
+In the [earlier experiment](experiment_audit.md), the car often avoided a collision only to drift off the road. We kept the [TD-MPC2 checkpoint](../weights/obstag_v2_candidate_128.pt) frozen and trained a separate visual network to estimate where the lane goes next. We also changed steering, red-line braking and speed control during restricted turns.
 
-![全样本配对结果](../results/lane/pooled/comparison.png)
+On six simulated maps this raised passes from **21/108 to 81/108** and cut crashes from 30 to one. The scoring rules and original robot defaults stayed the same.
 
-| 同起点对照 | 通过 | 碰撞 | 越界或航向超限 | 其中航向超限 | 红线违规 |
+![Paired outcomes across all three sets](../results/lane/pooled/comparison.png)
+
+| Controller | Passes | Crashes | Exits including heading | Heading alone | Line violations |
 |---|---:|---:|---:|---:|---:|
-| 上轮 Policy | 12/54 | 5 | 35 | 25 | 3 |
-| 最终混合 Policy | 42/54 | 0 | 2 | 0 | 0 |
-| 上轮 MPPI | 9/54 | 25 | 16 | 9 | 8 |
-| 最终混合 MPPI | 39/54 | 1 | 3 | 0 | 0 |
-| 上轮合计 | 21/108 | 30 | 51 | 34 | 11 |
-| 最终合计 | 81/108 | 1 | 5 | 0 | 0 |
+| Previous policy | 12/54 | 5 | 35 | 25 | 3 |
+| Policy with recovery | 42/54 | 0 | 2 | 0 | 0 |
+| Previous MPPI | 9/54 | 25 | 16 | 9 | 8 |
+| MPPI with recovery | 39/54 | 1 | 3 | 0 | 0 |
+| Previous total | 21/108 | 30 | 51 | 34 | 11 |
+| Final total | 81/108 | 1 | 5 | 0 | 0 |
 
-[全部 108 对](../results/lane/pooled/pairs.csv) · [逐图分模式统计](../results/lane/pooled/summary.csv) · [最终组 36 对](../results/lane/final/pairs.csv) · [前两组完整重跑](../results/lane/pooled/rerun/) · [新权重](../weights/lane_preview_64.pt)
+[All pairs](../results/lane/pooled/pairs.csv) · [By map and mode](../results/lane/pooled/summary.csv) · [Final set](../results/lane/final/pairs.csv) · [Reruns](../results/lane/pooled/rerun/) · [Preview weights](../weights/lane_preview_64.pt)
 
-- 62 对由失败转为通过，19 对保持通过，25 对均失败。2 对由通过变成失败，均为 small_loop 的 Policy，种子为 783 和 1901。唯一碰撞的配对旧版也发生碰撞。总行驶距离从 705.37 m 增至 1,305.28 m。Policy 和 MPPI 在 54 个地图与起点组合上各运行一次，不能将这 108 对视为独立随机样本。
-- 最终版的三组通过数依次为 **25、24、32**，旧版为 6、8、7，每组各 36 局。前两组参与过问题分析，随后用最终配置完整重跑。只有最后一组的起点在确定转向限速规则后首次用于评估。最后一组恰好没有覆盖两张小环道较困难的行驶方向，不能仅用 32/36 代表全部地图表现。合并结果是描述性统计，不能推断未见地图或实车的安全概率。
-- 27 局失败中有 18 局完成行驶要求却未完成路标停车，3 局在结束时尚有停车任务，5 局在 udem1_empty 三岔路段超出右侧阈值，1 局在 ETH_large_loop 绕障时碰撞。small_loop 与 Caltech_loop01 按起点位置相对环心与车头朝向的二维叉积符号分组，负号组共 24/24 通过，正号组 0/12 通过，12 局均无完成的路标停车。这是剩余失败最集中的场景。缺少逐帧路标真值，无法判定有多少是视野遮挡、解码失败或测距未触发停车。
-- 最终组 4 局失败来自两个起点。两种模式在 udem1_empty 种子 2642 均于 40 步内越界，在 4way 种子 2601 都曾识别到 ID 1，但未完成路标停车。详见[失败表](../results/lane/final/candidate/failures.csv)。在这个仿真任务中可以优先选用混合 Policy，样本不足以证明 MPPI 整体更弱。
+Each mode drove the same 54 starts. In 62 pairs a failure became a pass, 19 passed twice and 25 failed twice. Two policy runs regressed on `small_loop` at 783 and 1901. The sole remaining crash also occurred in the baseline. Total distance grew from 705.37 to 1,305.28 m.
 
-## 对照实验
+## What went wrong before?
 
-三组各有 6 张地图、2 种控制模式和 3 个随机种子。第一组为原有的 701、742、783，第二组为 1901、1942、1983，最终组为 2601、2642、2683。每组均按地图、模式、种子逐一校验初始位姿。最终组没有复用开发集或前两组的起点。相同地图和种子的两种模式共享起点，所以每组 36 对比较只对应 18 个地图与起点组合。新起点能检验对初始条件变化的适应性，地图和障碍物布局仍然相同。
+We replayed the original 36 episodes, matching archived fields except detection timing. We recorded the last 16 frames of road segment, pose errors, obstacle distance, signs and requested versus executed commands. [Failure records](../results/lane/baseline/failures.csv) describe the end state. A task left unfinished by an early exit may be a consequence of that exit.
 
-所有版本沿用 [ObsTag-v2](../scripts/benchmark_metrics.py) 及原阈值。通过要求至少一圈、一次几何超车和一次路标停车，城镇另需红线停车。碰撞、越界或航向超限、红线违规或回合结束时未完成停车都会导致失败。红线违规标记可与其他失败重叠。碰撞按仿真距离小于 0.14 m 判定，停车按命令帧计时。
-
-### 先固定车道预瞄和制动策略
-
-| 比较组 | 方案 | 通过 | 碰撞 | 越界或航向超限 | 其中航向超限 | 红线违规 | 行驶总距离 |
-|---|---|---:|---:|---:|---:|---:|---:|
-| 原起点 | 上轮候选 | 6 | 9 | 18 | 11 | 4 | 232.97 m |
-| 原起点 | 加车道预瞄 | 21 | 0 | 6 | 0 | 0 | 395.45 m |
-| 新起点 | 上轮候选 | 8 | 11 | 14 | 9 | 3 | 237.13 m |
-| 新起点 | 加车道预瞄 | 20 | 1 | 5 | 0 | 0 | 404.22 m |
-
-[原起点逐对结果](../results/lane/pairs.csv) · [新起点逐对结果](../results/lane/holdout/pairs.csv) · [新起点分模式图](../results/lane/holdout/comparison.png)
-
-两组共 72 对，30 对由失败转为通过，3 对由通过转为失败。新系统合计 41/72 通过，旧系统 14/72。总行驶距离从 470.10 m 增至 799.67 m，碰撞从 20 局减为 1 局。唯一碰撞出现在 ETH_large_loop 的 MPPI 种子 1901，旧系统在同一起点也发生过碰撞。新系统已跑 1.50 圈，第二次靠近障碍时左移不够，末帧偏移仅约 −0.138 m，回正目标已经开始收窄。距离数据来自各局四舍五入后的记录。
-
-![原起点配对](../results/lane/comparison.png)
-
-### 再单测转向限制下的减速
-
-前两组剩余 11 局越界或航向超限中，8 局集中在 Montreal 的右转标志处。加上 `--turn-brake` 后，若路标仲裁限制了转向幅度，就按允许转向与请求转向的比例减速，不解除仲裁，也不调高已有紧急限速。只重跑有该路标的 Montreal，前两组合计 [12 对](../results/lane/turn/pairs.csv) 从 4 局通过提高到 12 局通过，两侧均未发生碰撞。这个改动依据已观察到的失败设计，不能把这 12 局直接替换进前两组成绩。最终组在所有地图统一启用该选项。
-
-## 如何判读原模型的失败
-
-上一轮候选权重为 [obstag_v2_candidate_128.pt](../weights/obstag_v2_candidate_128.pt)。重新跑完原来的 36 局后，除检测耗时外，归档中每个逐局字段都和回放一致。场景不变，增加了结束前最多 16 帧的路段、车道偏移、航向误差、障碍物距离、路标指令、转向建议和实际执行命令。[逐局失败表](../results/lane/baseline/failures.csv)记录的是终止状态，早停时未完成的任务可能只是早停的后果。
-
-| 原 36 局中的终止类型 | 局数 | 回放观察 |
+| Termination | Runs | What we saw |
 |---|---:|---|
-| 航向误差绝对值超过 1.2 rad，约 69° | 11 | 其中 8 局最后一帧在弯道，3 局在直道。9 局最后 6 帧的转向指令都与当前航向误差反号，会使车头继续朝偏离方向转。弯道还要考虑道路切线变化。 |
-| 右侧偏移大于 0.13 m | 5 | 最后一个动作均出自三岔路段。3 局最后一步的横向读数跳变超过 0.11 m。没有低于 −0.34 m 的左侧终止。 |
-| 模拟器提前终止且没有触发距离碰撞 | 2 | 都在 Montreal 的 Policy 模式，种子 742、783。最后 16 帧均有右转限制，原策略想向左回正，执行转向上限为 +0.08。 |
+| Heading error over 1.2 radians (about 69°) | 11 | Eight ended on bends. In nine, the final six steering commands had the opposite sign to the heading error, tending to increase the deviation. The road tangent also changes on bends. |
+| Right offset above 0.13 m | 5 | All ended at T-junctions. Three final readings jumped by over 0.11 m. None crossed the left limit of −0.34 m. |
+| Simulator ended without a distance collision | 2 | On `Montreal_loop` 742 and 783 a right-turn rule capped left steering at +0.08 during the last 16 frames. |
 
-这三类在该批数据里互斥。只有 3/18 局在最后最多 16 帧检测到过 0.35 m 以内的障碍物，单纯继续提高近距离碰撞惩罚覆盖不了多数失败。该距离只统计车前及车身附近的物体，不代表之前是否发生过绕行。
+Only three of those 18 runs recorded a nearby obstacle within 0.35 m during the final window. Increasing the close-range collision penalty alone would miss most of them.
 
-![旧模型失败前的轨迹](../results/lane/failure_examples.png)
+![Examples of the last steering commands before failure](../results/lane/failure_examples.png)
 
-- **绕障后未及时回正。** Caltech 的 Policy 在种子 742 已左偏 0.19 m、航向误差 −1.16 rad 时仍执行 +0.46 的左转，下一步误差超过阈值。种子 701 的走向相似。
-- **车道参考可能突变。** daffy 的 `Simulator.closest_curve_point` 在当前地块上按车头与候选曲线首尾连线的点积选参考曲线。4way 和 small_loop 各有两局在末步发生约 3 rad 的航向误差跳变。4way 的 MPPI 种子 701 横向读数从 −0.152 m 跳到 +0.158 m。曲线切换可以产生这种现象。没有记录全程道路拓扑方向，不能凭这些标记断言发生了实际逆行。全部标记都计入失败。
-- **训练代价预测的符号有误。** [实测](../results/lane/dynamics.txt)中直线行驶时，航向误差 +0.0804 rad、单步位移 0.013955 m，横向偏移增加 0.001121 m。风险前瞻已改为 `d + 0.40 v sin(phi)`。这只影响后续使用该代价的训练。此次新增网络使用独立监督标签，主模型被冻结，不能把闭环改善归因于代价修复。
+On `Caltech_loop01` 742, the car was 0.19 m left with a −1.16 rad heading error and still commanded a +0.46 left turn. Start 701 looked similar. Another issue was the lane reference itself. The simulator’s `closest_curve_point` selects curves by heading. Two runs each on `4way` and `small_loop` showed roughly 3 rad jumps. On `4way` MPPI 701 the offset jumped from −0.152 to +0.158 m. A curve switch can cause such readings. We counted all flags as failures but cannot infer that each was actual wrong-way driving.
 
-## 训练和控制
+A [straight-line check](../results/lane/dynamics.txt) measured +0.001121 m offset change after 0.013955 m travel at +0.0804 rad. The training cost now uses `d + 0.40 v sin(phi)`. Only future training uses this correction. The frozen model could not benefit from it here.
 
-[训练数据脚本](../scripts/lane_data.py)在 loop_empty、ETHZ_loop、zigzag_dists、4way、udem1_empty 上各生成 60 个随机布局，每个布局 120 帧。每张地图最后 6 个布局用于验证，训练 32,400 帧，验证 3,600 帧。每帧随机横向偏移和航向，画面来自 480 × 480 相机，缩小到 64 × 64。两侧障碍物按有向车道分别标注，使用近似视锥筛选。训练标签使用模拟器几何，部署到本次仿真推理时只读相机、已有观测向量、基础动作和限速或紧急减速标记。四张测试环道没有参与此次网络训练，两张城镇地图参与了训练。
+## How we taught the car to look ahead
 
-[LanePreview](../models/lane_recovery.py) 预测车道偏移、航向、三个前视点的横向位置和切向投影，以及左右两侧障碍物存在概率和距离。AdamW 在 MPS 上训练 32 轮，每轮 254 次更新。按[验证综合分数](../scripts/train_lane.py)最小值选择第 31 轮。19、31、44 cm 前视点的横向平均绝对误差分别为 5.4、6.2、8.4 mm。验证标签中距离 18–68 cm 的障碍物，距离平均绝对误差 2.04 cm，按 0.5 阈值漏检 3.30%，负样本误报 0.33%。这些逐帧指标和闭环安全性分开报告。
+[Data generation](../scripts/lane_data.py) sampled 60 layouts per map and 120 frames per layout on `loop_empty`, `ETHZ_loop`, `zigzag_dists`, `4way` and `udem1_empty`. We varied heading and offset, resized 480 × 480 images to 64 × 64 and labeled obstacles in each directed lane using an approximate viewing cone. Holding out six layouts per map gave 32,400 training and 3,600 validation frames. The four evaluation loops were absent from training. The two towns were present.
 
-![验证集表现](../results/lane/training.png)
+[LanePreview](../models/lane_recovery.py) estimates lateral offset, heading, three target positions and tangents, plus obstacle occupancy and distance on each side. [Training](../scripts/train_lane.py) used AdamW on MPS for 32 epochs of 254 updates. Epoch 31 had the best combined validation score. At 19, 31 and 44 cm ahead, mean lateral errors were 5.4, 6.2 and 8.4 mm. For obstacles 18–68 cm away, distance error averaged 2.04 cm. At threshold 0.5 the miss rate was 3.30% and the false-positive rate 0.33%. These are single-frame checks.
 
-[新权重](../weights/lane_preview_64.pt)与原 TD-MPC2 候选权重一起使用。前视控制器用 19、31 cm 两个点计算转向，根据连续检测结果决定何时左移，用上一帧速度命令估计盲区内剩余距离，提前回正。对直道换道时过大的航向偏差增加阻尼。原 Policy 或 MPPI 提供转向修正和速度建议，保留 MPPI 紧急减速上限，最后仍执行路标仲裁。红线制动使用和环境相同的图像阈值及已有停车计时观测，可能受红色物体干扰。该实验比较整体混合控制系统，不能单独量化训练、前视控制或制动规则各自的贡献。
+![Validation errors by epoch](../results/lane/training.png)
 
-开发用 Policy 的种子为 300、341。双车道预测的初版在 12 局中通过 5 局、越界 2 局。调整换道、回正和速度后通过 7 局，无碰撞或越界。更激进的急弯方案碰撞 3 局，已放弃。正式评估使用中间方案，不按地图、种子或剩余帧数切换控制策略。
+Pure Pursuit steers toward the first two points. Repeated observations tell the controller when to shift left. It uses the previous speed command to estimate the remaining gap once an obstacle disappears, then returns early and damps excessive heading changes. The policy or MPPI contributes speed and a small steering correction. Emergency caps and sign overrides stay active. Red-line braking shares the image threshold and timer with the environment, so red objects can interfere.
 
-## 复现步骤
+On development seeds 300 and 341, the first two-lane version passed 5/12 with two exits. Revised passing, recovery and speed gave 7/12 without crashes or exits. A sharper-turn variant crashed three times and was discarded. One fixed controller ran across all maps and starts.
 
-使用[原实验环境](experiment_audit.md)。`scripts/run_maps.sh` 在本机已有的 Linux ARM64 镜像 `duckietown-daffy-m4:v6` 中运行，镜像未随仓库发布。以下生成数据和校验动力学的命令在有 Xvfb 和 gym-duckietown 的仿真环境中执行。只复核权重可跳过数据生成和训练。
+## Which changes helped?
+
+We first introduced preview and braking together. Each row covers 36 runs.
+
+| Starts | Version | Passes | Crashes | Exits | Heading | Violations | Total m |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Original | Previous | 6 | 9 | 18 | 11 | 4 | 232.97 |
+| Original | Preview | 21 | 0 | 6 | 0 | 0 | 395.45 |
+| Additional | Previous | 8 | 11 | 14 | 9 | 3 | 237.13 |
+| Additional | Preview | 20 | 1 | 5 | 0 | 0 | 404.22 |
+
+Across 72 pairs there were 30 gains and three losses. The remaining crash occurred on `ETH_large_loop` MPPI 1901 after 1.50 laps. The return target narrowed too early on the second approach, leaving about −0.138 m offset.
+
+[Original pairs](../results/lane/pairs.csv) · [Additional pairs](../results/lane/holdout/pairs.csv) · [Additional plot](../results/lane/holdout/comparison.png)
+
+![Original paired comparison](../results/lane/comparison.png)
+
+Eight of 11 remaining exits clustered near Montréal’s right-turn sign. With `--turn-brake`, speed falls in proportion to the permitted fraction of requested steering. Sign rules and emergency limits stay in force. On [12 Montréal pairs](../results/lane/turn/pairs.csv), passes rose from four to 12 with no crashes. We designed this rule after seeing those failures and reran all maps with it.
+
+## What still failed?
+
+The three sets used starts (701, 742, 783), (1901, 1942, 1983) and (2601, 2642, 2683). Each covered 18 poses and two modes. Pass counts rose from 6, 8 and 7 to 25, 24 and 32. Only the last set was fresh after tuning. It missed the harder direction on two small loops, so 32/36 overstates performance across starts.
+
+Of 27 failures, 18 missed a sign stop despite meeting driving requirements, three owed a stop, five exited at `udem1_empty` junctions and one crashed. On `small_loop` and `Caltech_loop01` the two directions, grouped by the sign of the cross product of radial position and heading, split 24/24 versus 0/12. All 12 lacked a completed sign stop. [Final-set failures](../results/lane/final/candidate/failures.csv) came from `udem1_empty` 2642 (exit within 40 steps) and `4way` 2601 (tag 1 detected but no completed stop) in both modes.
+
+[ObsTag-v2](../scripts/benchmark_metrics.py) requires a net lap, an overtake, a STOP and a red-line stop in town. Crashes below 0.14 m, exits, violations and outstanding stops fail a run. Flags can overlap. Stops use command frames. The [next study](ablation.md) separates preview from policy and planner choices.
+
+## Reproduce the results
+
+Use the [original environment](experiment_audit.md). The local ARM64 image `duckietown-daffy-m4:v6` is separate. Skip generation and training to check existing weights. Run dynamics and data collection under Xvfb with gym-duckietown, then train on the host.
 
 ```bash
 python -m scripts.check_lane_dynamics
@@ -87,7 +88,7 @@ done
 python -m scripts.train_lane --device mps --out runs/lane/lanes.pt
 ```
 
-训练在宿主机 PyTorch 2.1 的 MPS 后端完成，部分算子回退到 CPU。其他设备可以切换 `--device cpu`，重训数值可能有差异。以下从项目根目录运行，报告写入新的空目录，比较脚本会检查配对起点。也可在镜像内直接运行 `python -m scripts.eval_unseen_obs_apriltag`，用 `--out_dir` 指定目录。
+Training used PyTorch 2.1 on MPS with some CPU fallback. Use `--device cpu` elsewhere and expect numerical differences. Run from the repository root with fresh outputs. The comparison checks starting poses.
 
 ```bash
 for seed in 701 1901 2601; do
@@ -99,9 +100,9 @@ for seed in 701 1901 2601; do
 done
 ```
 
-去掉 `--turn-brake` 可复现中间方案。以新输出目录配合 `--maps Montreal_loop` 单图运行评估模块可复现限速实验。上述循环每次使用同一份基础权重和前视权重。
+Omit `--turn-brake` for the intermediate version. To isolate the Montréal test use `--maps Montreal_loop` with a fresh `--out_dir` in `python -m scripts.eval_unseen_obs_apriltag`.
 
-从仓库中的逐局报告重算，无需仿真器。
+Rebuild the archived comparisons without a simulator.
 
 ```bash
 python -m unittest discover -s tests
