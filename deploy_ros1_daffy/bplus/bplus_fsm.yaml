@@ -1,0 +1,23 @@
+initial_state: "NORMAL_JOYSTICK_CONTROL"
+
+events:
+  joystick_override_on:
+    topic: "joy_mapper_node/joystick_override"
+    msg_type: "BoolStamped"
+    trigger: true
+  joystick_override_off:
+    topic: "joy_mapper_node/joystick_override"
+    msg_type: "BoolStamped"
+    trigger: false
+
+nodes: {}
+
+global_transitions:
+  joystick_override_on: "NORMAL_JOYSTICK_CONTROL"
+  joystick_override_off: "LANE_FOLLOWING"
+
+states:
+  NORMAL_JOYSTICK_CONTROL:
+    active_nodes: []
+  LANE_FOLLOWING:
+    active_nodes: []

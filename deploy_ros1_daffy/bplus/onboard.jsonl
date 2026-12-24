@@ -1,0 +1,11 @@
+{"model": "B_31", "sha256": "aee1251d52a3d235fc97ffc9f3928130e39a4174774d1ac796adacc90e904122", "camera": {"raw": [640, 480], "valid_fraction": 0.7093, "horizontal_deg": 116.97, "vertical_deg": 86.71, "drive_deg": [75, 75]}, "backend": "dt_apriltags", "drive": false}
+{"frame": 1, "compute_ms": 115.85, "proposed_v": 0.022, "proposed_w": -0.0009, "action": "CRUISE", "stop": "clear", "red": false, "tags": [], "d": -0.0987, "phi": 0.1478, "guard": false}
+{"frame": 15, "compute_ms": 56.8, "proposed_v": 0.047, "proposed_w": 0.4316, "action": "CRUISE", "stop": "clear", "red": false, "tags": [], "d": -0.0501, "phi": 0.3359, "guard": false}
+{"frame": 30, "compute_ms": 62.0, "proposed_v": 0.047, "proposed_w": 0.4285, "action": "CRUISE", "stop": "clear", "red": false, "tags": [], "d": -0.0526, "phi": 0.3367, "guard": false}
+{"frame": 45, "compute_ms": 64.15, "proposed_v": 0.047, "proposed_w": 0.4203, "action": "CRUISE", "stop": "clear", "red": false, "tags": [], "d": -0.0476, "phi": 0.3224, "guard": false}
+{"frame": 60, "compute_ms": 57.51, "proposed_v": 0.047, "proposed_w": 0.4168, "action": "CRUISE", "stop": "clear", "red": false, "tags": [], "d": -0.049, "phi": 0.3225, "guard": false}
+{"frame": 75, "compute_ms": 58.96, "proposed_v": 0.047, "proposed_w": 0.4283, "action": "CRUISE", "stop": "clear", "red": false, "tags": [], "d": -0.0503, "phi": 0.3331, "guard": false}
+{"frame": 90, "compute_ms": 60.61, "proposed_v": 0.047, "proposed_w": 0.4191, "action": "CRUISE", "stop": "clear", "red": false, "tags": [], "d": -0.0502, "phi": 0.3266, "guard": false}
+{"frame": 105, "compute_ms": 53.36, "proposed_v": 0.047, "proposed_w": 0.4155, "action": "CRUISE", "stop": "clear", "red": false, "tags": [], "d": -0.0484, "phi": 0.3164, "guard": false}
+{"frame": 120, "compute_ms": 61.39, "proposed_v": 0.047, "proposed_w": 0.4281, "action": "CRUISE", "stop": "clear", "red": false, "tags": [], "d": -0.0512, "phi": 0.3378, "guard": false}
+{"check": "PASS", "frames": 120, "dropped": 0, "command_publisher": false, "p50_ms": 61.82, "p95_ms": 105.67, "hz": 12.67}

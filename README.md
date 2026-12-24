@@ -1,10 +1,16 @@
-# Risk-Aware TD-MPC2 for Duckietown (`daffy`)
+# Risk-Aware TD-MPC2 for Duckietown · v10.0
+
+**B+ route** 使用四帧 64×64 RGB 图像和四维状态，结合策略、共享几何头和 Pure Pursuit 循迹。路口控制和 STOP 处理使用当前观测，在线控制关闭 MPPI。完整 TD-MPC2 及早期版本的实验保留在仓库中。
+
+[版本说明](docs/v10.0.md) · [下载权重与实机包](https://github.com/yys233-pudding/duckietown-risk-tdmpc2/releases/tag/v10.0) · [架构图](docs/architecture/README.md) · [六页 PDF](output/pdf/duckietown-architecture.pdf) · [离线交互版](docs/architecture/index.html)
+
+- **六图仿真**　[停车复评](docs/stop_control.md)中，参与调参的已知起点通过 257/270（95.19%），同图新起点通过 46/54（85.19%）。两组各有 2 局碰撞。
+- **Duckiebot**　[独立 ROS1 入口](deploy_ros1_daffy/bplus/README.md)使用 [B_31 权重](weights/joint/B_31.pt)。板载相机推理已测 120 帧，尚未验证带动力行驶。
+- **历史版本**　[原始 v8.2](https://github.com/yys233-pudding/duckietown-risk-tdmpc2/tree/v8.2-original) · [上版 v9.0](https://github.com/yys233-pudding/duckietown-risk-tdmpc2/tree/v9.0)
+
+## 原版 TD-MPC2 与 ROS1 驱动
 
 面向资源受限单目小车（Duckiebot `daffy` / ROS1 Noetic）的**风险感知隐式世界模型与模型预测控制（Risk-Aware Latent World-Model MPC）**系统，集成 **4 阶段课程学习、危险场景采样与风险估计、`128×128` 高清视觉输入、双分辨率 `tag36h11` AprilTag 路标识别（552 条官方编码表 + 3D PnP 测距 + RGB LED 灯光反馈）与端侧/卸载双模式 ROS1 Docker 部署**。
-
----
-
-## 核心特性
 
 - **紧凑隐式世界模型 + 约束安全规划（`3.39M` 参数，Decoder-Free）**：
   - 4 帧堆叠 `128×128` RGB + 4 维本体/规则状态向量 → `256-D` SimNorm 潜空间表征；
@@ -30,7 +36,7 @@ duckietown-risk-tdmpc2/
 ├── configs/                 # default.yaml / v8_hires.yaml / v81_mppi.yaml / v82_overlay.yaml / apriltagsDB.yaml
 ├── deploy_ros1_daffy/       # Duckietown daffy (ROS1 Noetic) 多架构 Dockerfile、Catkin 功能包与离线单元测试
 ├── scripts/                 # v8.1 Q/cost 补训、v8.2 Colab L4 多路口叠障微调、多图/动态/AprilTag 评测与绘图脚本
-├── weights/                 # 精简推理权重（去除优化器缓存，约 22–26 MB/个，开箱即用）
+├── weights/                 # 原版推理权重、冻结编码器实验和 joint/ 下的 A–D 组权重
 ├── figures/                 # 历史实验图表（300 DPI PNG + 矢量 PDF，fig1–fig4）
 ├── showcase_videos/         # 精选双视角仿真视频（第一视角标注 + 俯视图）
 ├── docs/                    # 架构设计文档与完整实验/部署报告
@@ -97,6 +103,8 @@ duckietown-risk-tdmpc2/
 图 1–4 展示早期版本。图 2、4 中的历史数值由人工摘录，图 3 是精选视频帧。修复后的 ObsTag-v2 使用独立判定，不能直接和旧协议相减。原有三个发布权重保持不变。所有性能结论限于仿真或离线测试，实车端到端安全性未验证。
 
 ## 快速上手
+
+v10.0 请先查看 [B+ 离线复核与打包说明](docs/v10.0.md)和 [Duckiebot 运行说明](deploy_ros1_daffy/bplus/README.md)。以下为早期版本的训练与部署入口，原版节点不能直接加载 B+ 权重。
 
 ### 1. 预训练权重选型（`weights/`）
 - `weights/lane_preview_64.pt` 与 `weights/obstag_v2_candidate_128.pt` 组合使用。仿真评估指定 `--ckpt weights/obstag_v2_candidate_128.pt --preview weights/lane_preview_64.pt --turn-brake`。
