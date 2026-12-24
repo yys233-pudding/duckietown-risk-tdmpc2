@@ -44,10 +44,30 @@ class LanePreview(nn.Module):
         return self.net(rgb.float() / 255.0 - 0.5) * self.scale + self.offset
 
 
+class RedBrake:
+    """The same camera brake for the preview and no-preview arms."""
+
+    def __init__(self):
+        self.frames = 0
+
+    def stop(self, rgb, vec):
+        from envs.duckietown_risk_wrapper import _detect_red_stop_line_ratio
+
+        self.ratio = _detect_red_stop_line_ratio(rgb)
+        # A nearby cone can also trigger the visual red strip. Once stopped,
+        # only continue the hold when the observation timer is actually running.
+        self.frames = self.frames + 1 if self.ratio > 0.075 else 0
+        return vec[3] < 0.5 and (0 < self.frames <= 6 or vec[2] > 0)
+
+
 class LaneRecovery:
     """Hybrid controller for daffy static obstacles and fixed camera intrinsics."""
 
-    def __init__(self, path):
+    def __init__(self, path=None):
+        if path is None:
+            self.model = None
+            self.reset()
+            return
         self.model = LanePreview()
         self.model.load_state_dict(
             torch.load(path, map_location="cpu", weights_only=True)["net"]
@@ -59,7 +79,7 @@ class LaneRecovery:
         self.gap = None
         self.trace = {}
         self.votes = 0
-        self.red_frames = 0
+        self.brake = RedBrake()
 
     def shift(self, probability, gap, prev_v, other=0.0):
         # Integrate the previous speed command through the near-field camera blind spot.
@@ -91,10 +111,13 @@ class LaneRecovery:
     @torch.no_grad()
     def correct(self, rgb, vec, action, speed_cap, failsafe=False):
         import cv2
-        from envs.duckietown_risk_wrapper import _detect_red_stop_line_ratio
 
         image = cv2.resize(rgb, (64, 64), interpolation=cv2.INTER_AREA)
         pred = self.model(torch.from_numpy(image).permute(2, 0, 1)[None])[0]
+        return self.follow(pred, rgb, vec, action, speed_cap, failsafe)
+
+    def follow(self, pred, rgb, vec, action, speed_cap, failsafe=False):
+        """Use a shared head prediction instead of running a second visual encoder."""
         d, phi, y1, y2, _, cos1, cos2, _, _, _, prox, _ = pred.tolist()
         prob, other = pred[8:10].sigmoid().tolist()
         shift = self.shift(prob, 1 - prox, float(vec[0]), other)
@@ -109,19 +132,16 @@ class LaneRecovery:
             k += 12 * (phi - max(-0.26, min(0.26, phi)))
         if k < -2.0 and shift < 0.06:
             k += 0.32 * (k + 2)
-        v0, w0 = map(float, action)
+        v0, w0 = (0.65, None) if action is None else map(float, action)
         v = min(
             speed_cap, max(0.52, 0.56 + 0.24 * v0), max(0.47, 0.77 - 0.045 * abs(k))
         )
         if failsafe:
             v = min(v, v0)
         w = v * k / 6.38
-        w += 0.15 * (w - float(vec[1])) + 0.16 * max(-0.45, min(0.45, w0 - w))
-        red = _detect_red_stop_line_ratio(rgb)
-        # A nearby cone can also trigger the visual red strip. Once stopped,
-        # only continue the hold when the observation timer is actually running.
-        self.red_frames = self.red_frames + 1 if red > 0.075 else 0
-        if vec[3] < 0.5 and (0 < self.red_frames <= 6 or vec[2] > 0):
+        residual = 0.0 if w0 is None else 0.16 * max(-0.45, min(0.45, w0 - w))
+        w += 0.15 * (w - float(vec[1])) + residual
+        if self.brake.stop(rgb, vec):
             v, w = 0.0, 0.0
         self.trace = {
             key: round(val, 3)
@@ -133,7 +153,7 @@ class LaneRecovery:
                 gap=self.gap if self.gap is not None else 2.0,
                 shift=shift,
                 k=k,
-                red=red,
+                red=self.brake.ratio,
             ).items()
         }
         return v, max(-1.0, min(1.0, w))

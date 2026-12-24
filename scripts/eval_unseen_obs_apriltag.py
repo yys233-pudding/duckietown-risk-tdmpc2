@@ -158,6 +158,10 @@ def run_map_benchmark(
     video: bool = False,
     preview: Optional[str] = None,
     turn_brake: bool = False,
+    shared_red: bool = False,
+    actor_only: bool = False,
+    sign_trial=None,
+    joint=None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     name = spec["name"]
@@ -174,20 +178,36 @@ def run_map_benchmark(
     cfg_env["env"]["domain_rand"] = False
     cfg_env["env"]["dynamics_rand"] = False
     cfg_env["env"]["randomize_obstacles"] = False
-    # Native 480x480 square HD camera: 1:1 aspect ratio matches 128x128 training FOV with ZERO squash
-    # while keeping razor-sharp 480x480 resolution for tag36h11 AprilTag decoding!
-    cfg_env["env"]["camera_width"] = 480
+    # For single wide-frame trials, keep the same 480-square driving and scoring crop.
+    cfg_env["env"]["camera_width"] = getattr(sign_trial, "camera_width", 480)
     cfg_env["env"]["camera_height"] = 480
 
     env = make_duckietown_env(cfg_env, mock=False)
+    env.driving_view = getattr(sign_trial, "driving_view", None)
     env.W = int(cfg_model["env"]["camera_width"])
     env.H = int(cfg_model["env"]["camera_height"])
 
     set_seed(seed)
-    agent = RiskAwareTDMPC2Agent(cfg_model, device=device)
-    agent.load(ckpt_path)
-    agent.model.eval()
-    recovery = None
+    agent = None
+    if joint is not None:
+        if preview or actor_only or not shared_red or mode != joint.mode:
+            raise ValueError("Incompatible joint controller configuration")
+        agent = joint.agent
+    elif mode == "pursuit":
+        if not preview or ckpt_path:
+            raise ValueError("Pursuit requires only --preview")
+    else:
+        agent = RiskAwareTDMPC2Agent(cfg_model, device=device)
+        if actor_only:
+            if mode != "policy":
+                raise ValueError("Actor checkpoint cannot plan")
+            state = torch.load(ckpt_path, map_location=device, weights_only=True)
+            agent.model.encoder.load_state_dict(state["encoder"])
+            agent.model.policy.load_state_dict(state["policy"])
+        else:
+            agent.load(ckpt_path)
+        agent.model.eval()
+    recovery = joint.recovery if joint is not None else None
     if preview:
         from models.lane_recovery import LaneRecovery
         recovery = LaneRecovery(preview)
@@ -199,6 +219,9 @@ def run_map_benchmark(
         min_area_px=100.0,
         max_dist_m=2.6,
     )
+    if joint is not None:
+        from perception.sim_stop import calibrated
+        detector = calibrated(75)
     arbiter = SignBehaviorArbiter(
         control_hz=15.0,
         stop_hold_sec=2.0,
@@ -207,6 +230,9 @@ def run_map_benchmark(
         turn_trigger_dist_m=1.15,
         stop_cooldown_sec=7.0,
     )
+
+    if sign_trial is not None:
+        detector = sign_trial.configure(detector)
 
     ep_rows: List[Dict[str, Any]] = []
     best_score = -1e9
@@ -220,6 +246,8 @@ def run_map_benchmark(
             _spawn_custom_layout(env, spec["obstacles"], dynamic_speed=0.0)
             spawn_roadside_apriltag_signs(env, spec["signs"])
             rgb = env.base_env.render_obs()
+            if env.driving_view is not None:
+                rgb = env.driving_view(rgb)
             chw = env._frame_to_chw(rgb)
             env._frames.clear()
             for _k in range(env.frame_stack):
@@ -241,8 +269,14 @@ def run_map_benchmark(
         counter = PassCounter(env.base_env.objects)
         if len(counter.objects) != len(spec["obstacles"]) or len(env.base_env.objects) != len(counter.objects) + len(spec["signs"]):
             raise ValueError(f"Incomplete layout on {map_name}")
-        agent.reset_planner()
+        if agent:
+            agent.reset_planner()
+        if shared_red and not recovery:
+            from models.lane_recovery import RedBrake
+            red_brake = RedBrake()
         arbiter.reset()
+        if sign_trial is not None:
+            sign_trial.reset(seed + ep * 41)
         if recovery:
             recovery.reset()
         done = False
@@ -258,19 +292,29 @@ def run_map_benchmark(
         seen_ids: Dict[int, str] = {}
         frames: List[np.ndarray] = []
         at_times: List[float] = []
+        inference_ms = []
+        min_obstacle = 5.0
+        steering_change = 0.
+        stop_visible_frames = 0
+        raw_change = 0.
 
         while not done:
             rgb_full = info["rgb"]
             t_at = time.perf_counter()
             dets = detector.detect(rgb_full)
+            if sign_trial is not None:
+                dets = sign_trial.sense(env.base_env, rgb_full, dets, steps)
             at_times.append((time.perf_counter() - t_at) * 1000.0)
             for d in dets:
                 seen_ids[d.tag_id] = d.label
 
-            dec = arbiter.update(dets, red_line_visible=False)
-
+            stop_visible_frames += int(any(d.label == "stop" for d in dets))
             plan = {}
-            if mode == "mppi":
+            if joint is not None:
+                act_raw, plan, pred = joint.infer(img, vec)
+            elif mode == "pursuit":
+                act_raw = None
+            elif mode == "mppi":
                 act_raw, plan = agent.act(img, vec, eval_mode=True)
             else:
                 with torch.no_grad():
@@ -279,9 +323,23 @@ def run_map_benchmark(
                     z = agent.model.encode(o, vt, augment=False)
                     act_raw = agent.model.pi(z, deterministic=True)[0].squeeze(0).cpu().numpy()
 
-            v_cmd, w_cmd = map(float, act_raw)
-            if recovery:
+            route = getattr(sign_trial, "control", None)
+            if route is not None:
+                dec = route.update(arbiter, dets, pred, vec, rgb_full)
+            else:
+                dec = arbiter.update(dets, red_line_visible=False)
+            if recovery and joint is not None:
+                v_cmd, w_cmd = recovery.follow(pred, rgb_full, vec, act_raw, dec.speed_cap, plan.get("failsafe"))
+            elif recovery:
                 v_cmd, w_cmd = recovery.correct(rgb_full, vec, act_raw, dec.speed_cap, plan.get("failsafe"))
+            else:
+                v_cmd, w_cmd = map(float, act_raw)
+                if shared_red and red_brake.stop(rgb_full, vec):
+                    v_cmd, w_cmd = 0., 0.
+            if act_raw is not None:
+                raw_change += abs(w_cmd - float(act_raw[1]))
+            if route is not None:
+                v_cmd, w_cmd = route.speed(v_cmd, w_cmd)
             requested_w = w_cmd
             v_cmd, w_cmd = arbiter.apply_to_action(v_cmd, w_cmd, dec)
             if turn_brake and (dec.forbid_left or dec.forbid_right):
@@ -290,6 +348,10 @@ def run_map_benchmark(
             if dec.force_stop:
                 env.prev_action[:] = 0.0
             act = np.array([v_cmd, w_cmd], dtype=np.float32)
+            inference_ms.append(1000 * (time.perf_counter() - t_at))
+
+            if sign_trial is not None:
+                sign_trial.log(env.base_env, rgb_full, dets, dec, arbiter, act, steps)
 
             if video:
                 # Record full annotated dual-view frame directly during rollout (100% authentic, zero replay mismatch!)
@@ -314,13 +376,18 @@ def run_map_benchmark(
                               d=round(float(gt["d"]), 4), phi=round(float(gt["phi"]), 4),
                               obs=round(float(gt["obs_dist"]), 3), block=bool(gt["has_blocking_obs"]),
                               v=round(float(act[0]), 3), w=round(float(act[1]), 3),
-                              raw_w=round(float(act_raw[1]), 3), sign=dec.action_mode))
+                              raw_w=round(float(act_raw[1]), 3) if act_raw is not None else None, sign=dec.action_mode))
             if recovery:
                 trace[-1].update(recovery.trace)
+            prev_w = float(vec[1])
             img, vec, _, _, done, info = env.step(act)
+            min_obstacle = min(min_obstacle, float(info["gt"]["obs_dist"]))
+            steering_change += abs(float(vec[1]) - prev_w)
             trace[-1].update(v_exec=round(float(vec[0]), 3), w_exec=round(float(vec[1]), 3))
             steps += 1
             ot = counter.update(env.base_env.cur_pos, env.base_env.cur_angle, info["collision"])
+            if hasattr(sign_trial, "after_step"):
+                sign_trial.after_step(vec, info)
             if info["run_stop_line"]:
                 violation_steps.append(steps)
             sd = bool(info.get("stop_completed", False))
@@ -348,6 +415,12 @@ def run_map_benchmark(
         )
         row = {
             "ep": ep,
+            "control_ms_median": round(float(np.median(inference_ms)), 4),
+            "control_ms_p95": round(float(np.percentile(inference_ms,95)), 4),
+            "min_obs_m": min_obstacle,
+            "mean_abs_delta_w": steering_change / steps,
+            "mean_abs_correction_w": raw_change / steps if agent else None,
+            "stop_seen_frames": stop_visible_frames,
             "wrong_way": bool(info["wrong_way"]),
             "invalid_pose": bool(info["invalid_pose"]),
             "boundary": bool(info["gt"]["off_road"]),
@@ -372,6 +445,9 @@ def run_map_benchmark(
             "ok": int(ep_ok),
             "avg_at_ms": round(float(np.mean(at_times)), 2) if at_times else 0.0,
         }
+        if sign_trial is not None:
+            row["sign_audit"] = sign_trial.finish()
+            row["guard_count"] = getattr(recovery, "events", 0)
         ep_rows.append(row)
         if sc > best_score:
             best_score = sc
@@ -383,7 +459,7 @@ def run_map_benchmark(
             flush=True,
         )
 
-    vid_path = out_dir / f"{Path(ckpt_path).stem}_{mode}_{name}.mp4"
+    vid_path = out_dir / f"{(Path(ckpt_path).stem if ckpt_path else mode)}_{mode}_{name}.mp4"
     if best_frames:
         save_eval_video(best_frames, vid_path, fps=15)
     env.close()
@@ -411,7 +487,9 @@ def run_map_benchmark(
         "config": cfg_model,
         "turn_brake": turn_brake,
         "preview_sha256": hashlib.sha256(Path(preview).read_bytes()).hexdigest() if preview else None,
-        "checkpoint_sha256": hashlib.sha256(Path(ckpt_path).read_bytes()).hexdigest(),
+        "checkpoint_sha256": hashlib.sha256(Path(ckpt_path).read_bytes()).hexdigest() if ckpt_path else None,
+        "shared_red": bool(preview or shared_red),
+        "actor_only": actor_only,
         "elapsed_s": round(time.perf_counter() - t0, 1),
         "episodes": ep_rows,
     }

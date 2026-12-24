@@ -1,0 +1,5 @@
+split,arm,n,ok,coll,off,wrong_way,sv,pending,triggers,side_triggers,unmatched_triggers,tag_stops2s,guard_count,success_pct,collision_pct,tag_ok,no_stop_detection,mean_m,control_ms,control_p95_ms
+original,base,162,124,1,6,0,3,7,238,0,0,231,0,76.54,0.62,138,24,12.132,10.031,17.636
+original,both,162,147,1,0,0,4,9,308,184,0,301,17,90.74,0.62,162,0,12.403,14.609,31.576
+additional,base,108,85,3,3,0,3,10,153,0,0,153,0,78.7,2.78,97,11,12.046,11.499,21.687
+additional,both,108,95,2,0,0,1,11,192,115,0,191,13,87.96,1.85,107,1,12.309,15.548,31.92

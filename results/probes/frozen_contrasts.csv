@@ -1,0 +1,4 @@
+before,after,n,wins,losses,delta_pp,lo,hi
+random,bc,162,2,0,1.23,0.0,3.09
+bc,free,162,3,2,0.62,-1.85,3.09
+free,wm,162,8,3,3.09,0.0,6.17

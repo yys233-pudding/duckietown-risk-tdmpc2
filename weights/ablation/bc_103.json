@@ -1,0 +1,109 @@
+{
+  "arm": "bc",
+  "seed": 103,
+  "device": "mps",
+  "updates": 2000,
+  "horizon": 3,
+  "batch": 16,
+  "initial": "9492f3193ed8b49bcaa14fce51fcae1c085b41985d273fc25f5891e8b2dde2f7",
+  "schedule": "55f8d917ed3d554aea6680346dc06fe303627a7115e7f0155515fe9bfaafd1d4",
+  "data": {
+    "loop_empty": {
+      "hash": "9de0c6a83457b928cdd58c89890d13fd2bc53fe62b9133581118e76824ffd1f7",
+      "episodes": 21,
+      "transitions": 4800,
+      "terminations": 2,
+      "held_out": 162
+    },
+    "ETHZ_loop": {
+      "hash": "cb6c1ba7425c282250bca297d1da0d83a03078fd161f072a62b6f06237601277",
+      "episodes": 22,
+      "transitions": 4800,
+      "terminations": 3,
+      "held_out": 85
+    },
+    "zigzag_dists": {
+      "hash": "6b080cbf63ea87271055ad56eae27a137c681da3aba444e6ac6917fcc32fc29a",
+      "episodes": 22,
+      "transitions": 4800,
+      "terminations": 2,
+      "held_out": 81
+    },
+    "4way": {
+      "hash": "798f91cc95e86c77a71158ec9526b45d5b668bb34e365c93183b8c5cd64751bf",
+      "episodes": 23,
+      "transitions": 4800,
+      "terminations": 6,
+      "held_out": 153
+    },
+    "udem1_empty": {
+      "hash": "98793eab195e9d81a23de07a4dbcacb2e2b0d9c7a91aca8270b620e59d65ae1f",
+      "episodes": 21,
+      "transitions": 4800,
+      "terminations": 1,
+      "held_out": 5
+    }
+  },
+  "log": [
+    {
+      "step": 1,
+      "seconds": 0.2,
+      "bc": 0.17262497544288635
+    },
+    {
+      "step": 200,
+      "seconds": 11.2,
+      "bc": 0.013148810714483261
+    },
+    {
+      "step": 400,
+      "seconds": 22.9,
+      "bc": 0.005919067654758692
+    },
+    {
+      "step": 600,
+      "seconds": 37.1,
+      "bc": 0.01656370423734188
+    },
+    {
+      "step": 800,
+      "seconds": 51.4,
+      "bc": 0.026578618213534355
+    },
+    {
+      "step": 1000,
+      "seconds": 65.8,
+      "bc": 0.0071866679936647415
+    },
+    {
+      "step": 1200,
+      "seconds": 79.7,
+      "bc": 0.007823655381798744
+    },
+    {
+      "step": 1400,
+      "seconds": 93.4,
+      "bc": 0.004120896570384502
+    },
+    {
+      "step": 1600,
+      "seconds": 107.5,
+      "bc": 0.003375536995008588
+    },
+    {
+      "step": 1800,
+      "seconds": 122.1,
+      "bc": 0.02282373420894146
+    },
+    {
+      "step": 2000,
+      "seconds": 136.8,
+      "bc": 0.00792650692164898
+    }
+  ],
+  "val_mae": [
+    0.029667500406503677,
+    0.062284912914037704
+  ],
+  "sha256": "6182e3b327ee977784dcadd13f8799904ebfa45ab5b2d4412a42cf42fbc3f5f7"
+}

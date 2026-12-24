@@ -1,0 +1,5 @@
+split,maps,before,after,pass_added,pass_removed,pass_pp,pass_lo,pass_hi,collision_added,collision_removed,collision_pp,collision_lo,collision_hi,off_added,off_removed,off_pp,off_lo,off_hi,violation_added,violation_removed,violation_pp,violation_lo,violation_hi
+original,all,base,both,26,3,14.198,5.556,23.457,0,0,0.0,0.0,0.0,0,6,-3.704,-9.259,0.0,1,0,0.617,0.0,1.852
+original,udem1_empty,base,turn,6,0,22.222,0.0,55.556,0,0,0.0,0.0,0.0,0,6,-22.222,-55.556,0.0,0,0,0.0,0.0,0.0
+original,udem1_empty,turn,both,0,0,0.0,0.0,0.0,0,0,0.0,0.0,0.0,0,0,0.0,0.0,0.0,0,0,0.0,0.0,0.0
+additional,all,base,both,11,1,9.259,0.926,18.519,0,1,-0.926,-2.778,0.0,0,3,-2.778,-8.333,0.0,0,2,-1.852,-5.556,0.0

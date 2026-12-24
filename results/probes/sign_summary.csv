@@ -1,0 +1,5 @@
+arm,n,ok,coll,off,wrong_way,sv,pending,mean_m,tag_ok,wins,losses,seen,triggers,complete,matched,range_mae_cm
+baseline,54,42,0,2,0,0,1,12.164,43,0,0,46,76,76,6249,14.84
+calibrated,54,44,0,2,0,0,2,12.088,46,2,0,46,80,79,6252,1.4
+recover,54,44,0,2,0,0,2,12.088,46,2,0,46,80,79,6267,1.4
+wide,54,50,0,2,0,0,2,11.909,52,8,0,52,100,99,6168,1.6

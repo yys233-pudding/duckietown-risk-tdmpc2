@@ -1,0 +1,13 @@
+map,arm,n,ok,coll,off,wrong_way,sv,pending,mean_m,tag_ok
+Montreal_loop,baseline,6,6,0,0,0,0,0,14.883,6
+ETH_large_loop,baseline,6,6,0,0,0,0,0,13.823,6
+small_loop,baseline,6,5,1,0,0,0,0,8.998,5
+Caltech_loop01,baseline,6,5,0,0,0,0,0,11.28,5
+udem1_empty,baseline,6,4,0,0,0,0,2,12.41,6
+4way,baseline,6,5,0,1,0,0,0,10.105,5
+Montreal_loop,wide,6,6,0,0,0,0,0,14.755,6
+ETH_large_loop,wide,6,6,0,0,0,0,0,13.737,6
+small_loop,wide,6,5,1,0,0,0,0,8.987,5
+Caltech_loop01,wide,6,6,0,0,0,0,0,11.012,6
+udem1_empty,wide,6,4,0,0,0,0,1,12.31,6
+4way,wide,6,5,0,1,0,0,0,10.038,5
