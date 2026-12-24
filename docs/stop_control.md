@@ -1,61 +1,63 @@
-# B+ 的停车控制与逐帧复评
+# When should the car stop, and when should it go again?
 
-本轮基线是[上一版宽幅相机与路口控制](bplus.md)（`both`）。候选方案 `route` 保留三组 B+ 权重、几何预测头、循迹、路口控制、相机和标牌识别器。只调整推理时的停车决策和纵向、转向控制，未重训，未启用 MPPI。结果来自模拟器，未做实车验证。
+A STOP sign can stay in view after the car starts moving. A second sign might face another lane. Both cases fooled the [earlier controller](bplus.md). We kept its camera, detector, junction controller and three B checkpoints, then changed how the car approaches a stop and pulls away. No retraining or online planning was involved.
 
-![已知起点与新起点的分地图配对通过数](../results/stop/comparison.png)
+![Passes by map for known and new starts](../results/stop/comparison.png)
 
-## 结果
+## Did it work?
 
-| 起点 | 旧版通过 | 新版通过 | 碰撞 | 越界 | 红线违规 | 结束时仍需停车 |
+Each arrow compares the earlier controller (`both`) with the new one (`route`). Counts refer to episodes. An unfinished stop means the run ended while the car still owed a stop.
+
+| Starts | Earlier passes | New passes | Collisions | Lane exits | Red-line violations | Unfinished stops |
 |---|---:|---:|---:|---:|---:|---:|
-| 原始 162 局 | 147（90.74%） | 159（98.15%） | 1 → 0 | 0 → 0 | 4 → 0 | 9 → 0 |
-| 上轮新增 108 局 | 95（87.96%） | 98（90.74%） | 2 → 2 | 0 → 0 | 1 → 0 | 11 → 8 |
-| 已知合计 270 局 | 242（89.63%） | 257（95.19%） | 3 → 2 | 0 → 0 | 5 → 0 | 20 → 8 |
-| 独立新起点 54 局 | 43（79.63%） | 46（85.19%） | 2 → 2 | 1 → 1 | 1 → 0 | 5 → 2 |
+| Original 162 | 147 (90.74%) | 159 (98.15%) | 1 → 0 | 0 → 0 | 4 → 0 | 9 → 0 |
+| Additional 108 | 95 (87.96%) | 98 (90.74%) | 2 → 2 | 0 → 0 | 1 → 0 | 11 → 8 |
+| **All 270 used in tuning** | **242 (89.63%)** | **257 (95.19%)** | 3 → 2 | 0 → 0 | 5 → 0 | 20 → 8 |
+| **54 new runs** | **43 (79.63%)** | **46 (85.19%)** | 2 → 2 | 1 → 1 | 1 → 0 | 5 → 2 |
 
-已知组有 20 局从失败转为通过，5 局退步。净增 **5.56 个百分点**，配对 95% 区间为 +0.74 至 +10.74。碰撞率从 1.11% 降至 0.74%，没有新增碰撞，变化区间为 −1.11 至 0 个百分点。剩下的碰撞发生在 `ETH_large_loop`（训练种子 67、起点 5701）和 `small_loop`（103、6783）。这两局碰撞前，几何头给出的本车道障碍概率接近零，避障偏移已恢复默认值。
+On known starts, 20 failures became passes and five passes became failures. The gain was 5.56 percentage points (paired 95% interval +0.74 to +10.74). Collisions fell from 1.11% to 0.74% (change −1.11 to 0 points). Before both remaining crashes, the estimated probability of an obstacle in the lane was near zero and the avoidance offset had reset. These occurred on `ETH_large_loop` (seed 67, start 5701) and `small_loop` (103, 6783).
 
-已知组进步最大的是 `udem1_empty`，由 30/45 提高至 40/45。`4way` 由 38/45 提高至 40/45，虽然原来的 5 次违规都消失了，仍有 5 局在时限结束时处于停车过程。13 局失败中有 8 局未完成停车（2 局 STOP、6 局红线），2 局碰撞，另 3 局都从 `udem1_empty` 的 1983 起点出发，净绕行仅约 0.54 圈。
+`udem1_empty` improved most, from 30/45 to 40/45. On `4way`, all five violations disappeared but five runs ended mid-stop, leaving 40/45 passes, up from 38. Of 13 known failures, eight ended mid-stop (two signs and six lines), two crashed and three reached only 0.54 laps from `udem1_empty` start 1983.
 
-**新起点未达到 95%。** 3 局从失败转为通过，无通过转失败。成功率变化为 +5.56 个百分点，配对 95% 区间为 0 至 +12.96。两版在完全相同的两局碰撞。越界数相同，发生的位置改变了。两组共 324 局的描述性合计是 285 → 303 局通过（87.96% → 93.52%），碰撞 5 → 4 局。该合计包含用于调参的起点。
+**The new starts fell short of 95%.** Three failures became passes with no losses. The gain was 5.56 points (0 to +12.96). Both versions crashed in the same two runs. Combining both sets gives 285 → 303 passes out of 324 (87.96% → 93.52%) and 5 → 4 collisions. That total includes tuning data.
 
-| 新版复核中仍失败的起点 | 回合数 | 逐局原因 |
+| New start | Failures | What happened |
 |---|---:|---|
-| `small_loop / 7901` | 2 | 权重 67、103 均碰撞，与旧版相同 |
-| `udem1_empty / 7942` | 3 | 三组权重都完成 STOP、红线停车和超车，净绕行仅约 0.43 圈 |
-| `4way / 7942` | 3 | 31、103 结束时仍需完成红线停车。67 从原先的未完成停车变为越界。旧版在 `udem1_empty / 7983` 的越界已消除 |
+| `small_loop / 7901` | 2 | Seeds 67 and 103 collided in both versions. |
+| `udem1_empty / 7942` | 3 | All three passed an obstacle and stopped correctly but reached only about 0.43 laps. |
+| `4way / 7942` | 3 | Seeds 31 and 103 still owed a red-line stop. Seed 67 left the lane instead of timing out during a stop. The earlier exit on `udem1_empty / 7983` disappeared. |
 
-下一轮优先检查岔路选择与出弯后的障碍物跟踪。仅修复复核组两局尚未完成的停车，最多也只能将本批结果提高到 48/54。
+Even fixing both unfinished stops would give at most 48/54. Branch choice and obstacle tracking after turns deserve the next review.
 
-## 为什么会重复停车、错停和越过红线
+## Four changes to the controller
 
-1. **停车记忆与驶离状态不一致。** 旧仲裁器有 12 帧标牌记忆和 105 帧停车冷却。在低速弯道，冷却结束时车可能还没经过同一个标牌。新版保留全局冷却，用执行速度和转角积分估计相对位姿。按标签 ID、估计车道位置和朝向关联本次经过。同一 ID 的车道位置相差小于 0.52 米、方向余弦大于 0.25 且行驶不足 1.6 米时不再重复启动。启动必须有当帧 STOP 观测，停车中途丢失目标仍须完成 30 帧。
-2. **同类路牌可能属于对向或岔路。** 用相机标定和 PnP 姿态，按模拟器牌面偏角 8°、路侧偏距 0.175 米还原有向车道。检查转弯圆弧与车道位置是否相容，再用 B+ 的近远车道预测排除方向冲突。普通接近在 0.50 米内触发。侧向偏移明显且转角较大时放宽到 0.65 或 0.74 米，补偿侧边每三帧才检测一次带来的漏停风险。仍只处理检测列表里的首个 STOP，多路牌重叠时可能漏掉后面的候选。
-3. **中央区域识别红线时可能已经来不及刹车。** 在前方更远的图像区域提前寻找红色横条，速度上限逐步降到 0.275（归一化指令），并按比例减小转向。只有本局已完成过红线停车时才启用右边缘局部红条补充判断。原有停车区识别、计时和违规判定全部保留。
-4. **斜向起步可能进入错误岔路。** 从运动状态制动后，起步按每步最多增加 0.22 的可执行速度同步缩放转向。停车结束时将红条反投影到地面。拟合可靠且偏角超过约 24° 时，在头 0.20 米内限制速度并校正朝向。该规则依赖相机标定、地面近似水平和仿真动力学。
+1. **Remember the approach.** The old logic remembered a sign for 12 frames and blocked new stops for 105. On a slow bend the car could still be approaching the same sign when that timer expired. We now integrate commanded speed and turn rate. After a stop we suppress a matching ID if the lane positions differ by less than 0.52 m, the heading cosine exceeds 0.25 and travel is under 1.6 m. A fresh detection must start a stop. Losing sight of the sign cannot cancel the 30-frame hold.
+2. **Check the lane.** From the tag pose, an 8° sign angle and 0.175 m roadside offset, we infer the lane direction. We compare it with the turn arc and the predicted near and far lane. The usual trigger distance is 0.50 m. On sharp, offset approaches it extends to 0.65 or 0.74 m because the wide detector runs every third frame. Only the first STOP in the list gets checked. Overlapping signs remain a limitation.
+3. **Brake earlier.** A distant red stripe lowers the normalized speed cap toward 0.275 and scales steering with speed. After one completed line stop, a partial stripe at the right edge can also count as an early warning. The original stop zone, timer and violation test stay fixed.
+4. **Restart in the right direction.** Steering follows the speed the car can reach, with a maximum speed increase of 0.22 per step. If a reliable ground projection of the red stripe shows a heading error above about 24°, the car straightens over the first 0.20 m. This assumes a calibrated camera, level ground and the simulated motion model.
 
-控制器只读取图像、检测结果、网络预测及已有执行与停车状态。模拟器牌位、车姿和实际经过方向在动作确定后记录，仅用于离线核查。[停车控制](../perception/route_stop.py) · [评估入口](../scripts/eval_bplus.py) · [审计记录](../scripts/stop_trial.py)
+[Stop controller](../perception/route_stop.py) · [Evaluation](../scripts/eval_bplus.py) · [Frame logging](../scripts/stop_trial.py)
 
-## 如何解释停车次数
+## How often did the car stop for the right sign?
 
-已知组的 STOP 触发从 500 次降至 485 次。两次触发间隔不超过 190 步的情况从 5 次降至 0 次。这个指标只筛查短间隔，旧版归档缺少逐帧车姿，不能把这 5 次直接认定为重复停车。
+A pass requires at least one valid STOP. It can still hide a missed sign. We checked each approach separately using simulator poses recorded **after** the controller chose an action.
 
-新版的 485 次触发都有当帧 AprilTag 和投影证据，483 次完成了 30 帧停车。460 次能对应到后续同向经过，未发现同一次经过前重复触发，另 25 次因后续行程不足无法判定。按经过次数统计，469 次有向经过中有 460 次此前完成了对应停车。余下 9 次都发生在起步后的前 0.95 米。原协议只要求每局至少一次有效 STOP，因此通过率和逐牌覆盖率需要分开理解。
+- **Known starts.** Triggers fell from 500 to 485. Pairs separated by at most 190 steps fell from five to zero. The earlier log lacks poses to prove those five were duplicates. All 485 new triggers had current visual evidence, 483 completed the hold, 460 matched a later crossing and 25 lacked enough subsequent travel to tell. We found no repeated trigger for a matched crossing. The car stopped for 460 of 469 directed crossings. All nine misses occurred in the first 0.95 m.
+- **New starts.** Of 101 earlier triggers, 87 matched, four diverged and ten were inconclusive. Of 97 new triggers, 89 matched, none diverged and eight were inconclusive. Neither version showed confirmed repeats. Short intervals fell from one to zero. The new car covered 89 of 95 crossings, missing six within the first 0.95 m.
 
-新起点两版都有逐帧车姿。旧版 101 次触发中，87 次与后续经过相符，4 次在随后行驶 1.6 米内没有经过对应标牌，10 次无法判定。新版 97 次中有 89 次相符，0 次偏离，8 次无法判定。两版均未观察到同一次有向经过前的重复触发。短间隔次数为 1 → 0。新版有 6 次起步后 0.95 米以内的有向经过没有对应停车，逐牌覆盖为 89/95。
+A crossing requires forward motion past the sign, heading within 60° of its lane and lateral error below 0.29 m. A projected detection must match a unique true sign within 0.12 m. We look up to 1.6 m ahead for the corresponding crossing. Multiple triggers for one crossing count as repeats. These checks are diagnostic and never change the score.
 
-审计把车头方向与标牌所属车道方向夹角小于 60°、横向偏差小于 0.29 米且向前穿过标牌所在的车道横截面的事件计作有向经过。通过检测中心、估距和已记录车姿，将估计牌位匹配到 0.12 米内唯一的真值路牌，并检查图像投影。一项 STOP 在之后行驶 1.6 米内经过对应标牌才算归属吻合。同一次经过关联多个触发才算重复。结束前后续行程不足且尚未经过的事件单列，无法判定归属。以上阈值只用于诊断，不改变项目得分。
+## How to reproduce the comparison
 
-## 评估边界与复现
+We tested 90 known and 18 new physical starts across six fixed layouts with seeds 31, 67 and 103. We resampled starts within each map 10,000 times, keeping all seeds together. The intervals describe these maps and models. Zero observed violations cannot establish zero risk.
 
-- 固定 6 张地图、静态障碍布局和 31、67、103 三组权重。已知组包括原 162 局和上轮新增的 108 局，共 90 个物理起点，参与过失效分析和参数选择。独立复核组为每图 3 个新起点，共 18 个物理起点，每个跑 3 份权重。新起点只检验同图同布局的变化。
-- 沿用 ObsTag-v2 和原有 800 至 1100 步时限。要求绕行圈数至少 1、至少一次有效超车、完成至少一次 STOP，城镇地图还要完成至少一次红线停车。碰撞、越界、红线违规或结束时仍有停车义务均不能通过。未调整结束条件、圈数算法、停车时长或评分代码。
-- 按地图和物理起点配对，校验起点位姿、权重 SHA-256、逐帧停车指令与得分。区间按地图内起点重采样 10,000 次，每次保留三组权重。样本量较小，零次观测不能推出风险为零。运行时并发负载不同，不用本轮计时推断部署性能。
-- 已知组采用增量复评。仅改变红线停车完成后才可能执行的控制时，复用逐帧证明从未进入该状态的回合。最后加入 0.65 米弯道触发条件后，检查了全组旧轨迹中所有仍在接近的检测，给存档四舍五入误差留出余量。只有 `ETH_large_loop` 的 26 局可能改变动作，整图 45 局全部重跑。其余 225 局在该条件前后的决策相同。已知组 270 局全部在本轮仿真运行过。新起点两版都独立完整运行。试验过更缓慢起步和直线较快接近，两者都在部分试跑中增加了未完成停车，均未纳入最终方案。
+[ObsTag-v2](../scripts/benchmark_metrics.py) keeps the 800–1,100 step limits. A pass requires one net lap, an overtake, a STOP and, on town maps, a red-line stop. Crashes, lane exits, line violations and outstanding stops fail the episode.
 
-[概览](../results/stop/summary.csv) · [分图](../results/stop/by_map.csv) · [分权重](../results/stop/by_seed.csv) · [配对变化](../results/stop/contrasts.csv) · [全部失败与退步](../results/stop/changes.csv) · [逐局](../results/stop/episodes.csv) · [逐次 STOP](../results/stop/stops.csv) · [离线审计代码](../scripts/stop_audit.py)
+All known starts ran in simulation during this round. For late rule changes we reused episodes only where the logs ruled out any changed action, allowing for rounding. The last 0.65 m rule could affect 26 runs on `ETH_large_loop`. We reran all 45 there. The other 225 were unaffected. Both versions ran in full on fresh starts. Slower restarts and faster straight approaches each caused more unfinished stops in trials. Concurrent loads differed, so these timings cannot predict robot latency.
 
-在仓库根目录执行以下命令，从归档重新计算统计与图表。
+[Summary](../results/stop/summary.csv) · [By map](../results/stop/by_map.csv) · [By seed](../results/stop/by_seed.csv) · [Paired changes](../results/stop/contrasts.csv) · [Failures](../results/stop/changes.csv) · [Episodes](../results/stop/episodes.csv) · [Stops](../results/stop/stops.csv) · [Audit logic](../scripts/stop_audit.py)
+
+Rebuild the tables and plots from the archive at the repository root.
 
 ```bash
 python -m scripts.report_stop
@@ -63,7 +65,7 @@ python -m scripts.plot_bplus results/stop
 python -m unittest discover -s tests
 ```
 
-完整重跑需要本项目的 `duckietown-daffy-m4:v6` 仿真镜像。选一个空目录，逐包运行。已知组的旧版对照读取上轮归档，复核组两种控制均重跑。
+For a new simulation, use an empty directory and the local `duckietown-daffy-m4:v6` image. The known baseline comes from the earlier archive. Both versions run on the new starts.
 
 ```bash
 export STOP_OUT=runs/stop/reproduction

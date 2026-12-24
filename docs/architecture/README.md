@@ -1,23 +1,38 @@
-# Duckietown 项目架构
+# How B+ drives a Duckiebot
 
-对应代码版本 `9dedf75`，主线为六图仿真的 `B+ route`。打开[离线浏览版](index.html)后，使用左右方向键翻页，或[查看六页 PDF](../../output/pdf/duckietown-architecture.pdf)。下表中的 SVG 可单独编辑。第 3 页使用[同一台仿真相机的原始宽图](../../results/bplus/side.png)。
+Imagine a cone in your lane and a STOP sign across the junction. You need to steer around the cone, but should you stop for that sign? B+ uses the same camera for both decisions. The network estimates the road ahead. A separate detector reads the black-and-white AprilTag on the sign. The controller checks whether the sign faces the lane the car is taking.
 
-图 5 记录的是原版 ROS1 节点。v10.0 新增[独立 B+ 实机适配入口](../../deploy_ros1_daffy/bplus/README.md)，已验证相机推理，尚未进行带动力行驶测试。
+[See the example frame](bplus.svg) · [Download the six-page PDF](../../output/pdf/duckietown-architecture.pdf) · [Offline viewer](index.html)
 
-![B+ route 训练与推理总览](overview.png)
+![Blue shows training and the two network outputs. Green follows the road. Orange checks traffic rules. The lower arrow returns the next frame and the previous command.](overview.png)
 
-| 图 | 读图重点 | 对应源码 |
+## Follow the arrows
+
+**Start with the green loop.** Every step, the network reads four small images and four numbers. Those numbers tell it the last speed and turn commands and how far the car has progressed through a red-line stop. The encoder turns those inputs into 256 features shared by two small networks called heads.
+
+- The **policy** suggests a speed and turn rate.
+- The **geometry head** estimates the lane, its direction and nearby obstacles. Pure Pursuit aims at points on the lane, shifting them sideways to pass an obstacle. The points are 19, 31 and 44 cm ahead on the road. These distances describe the current view.
+- The **orange path** reads signs and red stripes at higher resolution. It can slow the car down, block a turn or hold the car still. The next image and the command the car actually received feed the next step.
+
+**Then read the blue row.** The simulator knows the true shape of the road. During training we use it to label images and demonstrate actions. When the car drives, it must estimate the shape from the camera.
+
+## Pick a diagram
+
+Open any SVG to zoom in. For the interactive version, save the HTML locally, open it in a browser and use the arrow keys. The diagrams and the [original simulator frame](../../results/bplus/side.png) are embedded in the file.
+
+| Diagram | Question | Where to look in the code |
 |---|---|---|
-| [01　系统总览](01-system.svg) | B 组训练权重如何接入 B+ 与停车控制 | [检查点选择与加载](../../scripts/eval_joint.py#L28) · [评估组装](../../scripts/eval_bplus.py#L12) |
-| [02　训练与网络](02-training.svg) | 图像与状态融合，模仿学习、风险和几何监督 | [数据采集](../../scripts/collect_joint.py#L75) · [编码器](../../models/risk_tdmpc2.py#L103) · [训练损失](../../scripts/train_joint.py#L64) |
-| [03　在线控制](03-control.svg) | 图像分流、路牌归属、循迹、制动及动作仲裁 | [执行顺序](../../scripts/eval_unseen_obs_apriltag.py#L300) · [补检](../../perception/side_stop.py#L18) · [停车](../../perception/route_stop.py#L115) · [循迹](../../models/lane_recovery.py#L119) · [路口](../../models/junction.py#L38) |
-| [04　消融与规划](04-planning.svg) | A–E 与加号组的区别，世界模型和 MPPI 的调用关系 | [单步推理](../../scripts/eval_joint.py#L58) · [轨迹评价](../../models/risk_tdmpc2.py#L362) · [规划器](../../models/risk_tdmpc2.py#L424) · [实验结果](../geometry_world.md) |
-| [05　评估与实车](05-evaluation.svg) | 配对评估、只读审计、原 ROS1 节点 | [通过判定](../../scripts/benchmark_metrics.py#L5) · [停车审计](../../scripts/stop_audit.py#L43) · [配对报告](../../scripts/report_stop.py#L104) · [ROS1 节点](../../deploy_ros1_daffy/packages/risk_tdmpc2_driver/src/risk_tdmpc2_node.py#L302) |
-| [06　原版与实验](06-repository.svg) | 原版在线训练、独立 LanePreview、冻结编码器与当前 B+ | [主训练入口](../../train.py#L301) · [序列回放](../../buffers/replay_buffer.py#L14) · [冻结实验](../frozen_and_signs.md) · [当前方案](../stop_control.md) |
+| [1 · System](01-system.svg) | How do trained weights become a driver? | [Load a checkpoint](../../scripts/eval_joint.py#L28) · [Build the controller](../../scripts/eval_bplus.py#L12) |
+| [2 · Training](02-training.svg) | What does each head learn? | [Collect examples](../../scripts/collect_joint.py#L75) · [Encoder](../../models/risk_tdmpc2.py#L103) · [Losses](../../scripts/train_joint.py#L64) |
+| [3 · Control](03-control.svg) | Who gets the final say on steering and stops? | [Control loop](../../scripts/eval_unseen_obs_apriltag.py#L301) · [Side view](../../perception/side_stop.py#L20) · [Stops](../../perception/route_stop.py#L115) · [Steering](../../models/lane_recovery.py#L119) · [Junctions](../../models/junction.py#L38) |
+| [4 · Planning](04-planning.svg) | Which experiments predict the future? | [Choose an action](../../scripts/eval_joint.py#L58) · [Score a trajectory](../../models/risk_tdmpc2.py#L362) · [Plan](../../models/risk_tdmpc2.py#L424) · [Results](../geometry_world.md) |
+| [5 · Evaluation](05-evaluation.svg) | What ran on the robot? | [Scoring](../../scripts/benchmark_metrics.py#L5) · [Stop audit](../../scripts/stop_audit.py#L43) · [Matched results](../../scripts/report_stop.py#L104) · [B+ driver](../../deploy_ros1_daffy/bplus/driver.py) |
+| [6 · Earlier models](06-repository.svg) | How did the training setup change? | [Original loop](../../train.py#L301) · [Replay](../../buffers/replay_buffer.py#L14) · [Frozen encoders](../frozen_and_signs.md) · [Original ROS node](../../deploy_ros1_daffy/packages/risk_tdmpc2_driver/src/risk_tdmpc2_node.py#L302) |
 
-## 读图时需要区分的配置
+## What do the names mean?
 
-- **B → B+ → route**　训练条件 B 用当前几何标签，不训练多步动力学。B+ 在推理时启用同一编码器上的几何头和循迹控制。`eval_bplus.py` 中的 `both` 增加宽幅补检与路口控制，`route` 再加入停车控制。每局只使用一份 B 权重。
-- **分辨率**　当前仿真渲染 1440 × 480，中央裁剪为 480 × 480，网络接收四帧 64 × 64 RGB。旧版高分辨率模型使用 128 × 128 输入，模型和检查点格式不同。
-- **几何与时间**　19、31、44 cm 是沿道路的空间预瞄距离。B+ 在当前时刻读出几何。C、D 的三步训练展开以及 E、E+ 的八步在线规划才涉及潜状态随动作演化。
-- **审计与部署**　图 5 的旧版与新版指 `both` 和 `route`。已知起点参与调参，新起点只检验同图同布局下的起点变化。[逐组统计](../../results/stop/summary.csv)不能直接代表实车性能。
+**B** learns to estimate road geometry. **B+** uses those estimates for steering. **both** adds the wide STOP detector and junction controller. **route** adds [lane-specific stopping and restart logic](../stop_control.md). Each of these B variants loads one B checkpoint. The original 128 × 128 checkpoints and the B+ 64 × 64 weights use different inputs and loaders.
+
+In the comparison runs, C and D train a world model to predict three steps ahead. E and E+ use D’s weights to plan eight steps ahead with MPPI, a method that samples and scores candidate action sequences. B+ uses neither of those rollouts.
+
+[Simulation scores](../../results/stop/summary.csv) measure closed-loop driving. The [robot test](../../deploy_ros1_daffy/bplus/README.md) measured inference on camera images with velocity publication disabled.

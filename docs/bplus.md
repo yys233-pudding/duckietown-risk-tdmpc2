@@ -1,63 +1,69 @@
-# B+ 的 STOP 识别与路口绕障复评
+# Why did B+ miss STOP signs and leave the lane at junctions?
 
-本轮冻结 [B 组的三个检查点](../weights/joint/)，复用 Encoder、Actor、共享几何头和 Pure Pursuit。全程关闭 MPPI，未重新训练。比较原 B+ 与增加宽幅相机识别和路口控制的版本。另在 `udem1_empty` 保持原相机，单独测量路口控制的贡献。
+In 18 runs the car met every requirement except stopping at a sign. Nine were on `small_loop` and nine on `Caltech_loop01`. We projected the four corners of each front-facing tag into every frame. In all 18 runs, **the whole tag never fit inside the 75° camera view**.
 
-![六图通过数和安全事件](../results/bplus/comparison.png)
+Here is frame 90 from `small_loop`, seed 31, start 1901. Both images come from the same exposure.
 
-## 结果
+| Center crop used for driving | Full frame used to look for STOP signs |
+|---|---|
+| ![Central road and a duck, with the sign outside the crop](../results/bplus/center.png) | ![The missing STOP sign appears on the right](../results/bplus/side.png) |
 
-| 测试集 | 方案 | 通过 | 成功率 | 碰撞 | 越界 | 红线违规 | 至少完成一次 STOP |
+We kept the [three B checkpoints](../weights/joint/), steering controller and policy fixed. The new version, called `both` in the scripts, adds a wider view for detection and changes how the car turns at junctions. We trained no new weights and kept MPPI off.
+
+## What changed in six-map simulation?
+
+| Starts | Controller | Passes | Success | Crashes | Lane exits | Line violations | Runs with a STOP |
 |---|---|---:|---:|---:|---:|---:|---:|
-| 原起点 | B+ | 124/162 | 76.54% | 1 | 6 | 3 | 138 |
-| 原起点 | 宽幅与路口控制 | 147/162 | 90.74% | 1 | 0 | 4 | 162 |
-| 新起点 | B+ | 85/108 | 78.70% | 3 | 3 | 3 | 97 |
-| 新起点 | 宽幅与路口控制 | 95/108 | 87.96% | 2 | 0 | 1 | 107 |
+| Original | B+ | 124/162 | 76.54% | 1 | 6 | 3 | 138 |
+| Original | Both changes | 147/162 | 90.74% | 1 | 0 | 4 | 162 |
+| Additional | B+ | 85/108 | 78.70% | 3 | 3 | 3 | 97 |
+| Additional | Both changes | 95/108 | 87.96% | 2 | 0 | 1 | 107 |
 
-- 原起点中，26 局由失败转为通过，3 局退步。成功率提高 **14.20 个百分点**，配对 95% 区间为 [+5.56, +23.46]。这批起点用于诊断和调整参数。
-- 新起点中，11 局由失败转为通过，1 局退步。成功率提高 **9.26 个百分点**，区间为 [+0.93, +18.52]。新起点在同一批地图和静态布局上测试，不能推断对其他场景的泛化。
-- 在 270 对试验中，碰撞从 4 局降至 3 局，未新增碰撞。原起点的碰撞均为 `ETH_large_loop` 的模型 103、起点 1942。新增起点中 `Montreal_loop` 的模型 31、起点 6742 由碰撞转为通过。碰撞样本很少，无法证明总体碰撞风险降低或满足安全非劣性。
-- **退步的四局**包括 `Montreal_loop` 起点 2683 的模型 31 和 103、`small_loop` 起点 6701 的模型 31，都在结束时尚未完成停车。另有 `4way` 起点 701 的模型 31 在第 48 步新增一次红线违规。该局第 3 步由宽幅识别触发停车，之后重新起步。原有停车时间、限速和总步数上限全部保留。
+![Passes and safety events across six maps](../results/bplus/comparison.png)
 
-[逐局对照变化](../results/bplus/changes.csv) · [各图](../results/bplus/by_map.csv) · [各训练种子](../results/bplus/by_seed.csv) · [配对统计](../results/bplus/contrasts.csv) · [汇总](../results/bplus/summary.csv)
+We tuned on the original starts. There were 26 gains and three losses, up 14.20 percentage points (paired 95% interval +5.56 to +23.46). The additional starts on the same layouts produced 11 gains and one loss, up 9.26 points (+0.93 to +18.52). Both sets later entered the tuning pool for [stop control](stop_control.md).
 
-## AprilTag 为什么会漏停？
+Across 270 pairs, collisions fell from four to three. No new collision appeared. Both versions crashed on `ETH_large_loop` (seed 103, start 1942). The new one passed `Montreal_loop` (31, 6742) after the original crashed. There are too few crashes to establish a lower underlying risk.
 
-基线中有 18 局只缺 STOP 停车，`small_loop` 和 `Caltech_loop01` 各 9 局。用相机几何逐帧投影正面标签，18 局里没有一帧能让标签的四个角同时落入 75° 视野。下面展示 `small_loop` 模型 31、起点 1901、第 90 帧的真实模拟器输出。两幅图取自同一次曝光。
+Three passes became failures because a stop was still in progress at timeout, on `Montreal_loop` (31 and 103, 2683) and `small_loop` (31, 6701). On `4way` (31, 701) a wide-view stop began at step 3. After the restart the car violated a red line at step 48. Hold times, speed limits and episode budgets stayed fixed.
 
-| 供 B+ 驾驶使用的中心区域 | 供 STOP 补检使用的完整视野 |
+[Changed episodes](../results/bplus/changes.csv) · [Maps](../results/bplus/by_map.csv) · [Seeds](../results/bplus/by_seed.csv) · [Paired intervals](../results/bplus/contrasts.csv) · [Summary](../results/bplus/summary.csv)
+
+## How the wide view works
+
+1. The [simulated camera](../scripts/bplus_camera.py) renders one 1440 × 480 image with 75° vertical and about 133° horizontal coverage. The central 480 × 480 still feeds the network, ordinary tag detector and red-line logic. A narrow image cannot supply missing pixels. The [real camera](../deploy_ros1_daffy/bplus/README.md) covers an estimated 117° horizontally.
+2. If the center has no STOP, [SideStop](../perception/side_stop.py) scans rows 64–319 every third frame. It corrects the optical center for pose estimation. Two sightings within six frames must match side and ID, differ by less than 20 cm in distance and 170 pixels horizontally, and lie within 0.95 m. This experiment changed visibility and detection together.
+3. The [audit](../results/bplus/stops.csv) matched all 500 triggers to a projected front-facing STOP within five pixels in the evidence frame. Side detection supplied 299. One used a recent detection from memory. In 492 cases the controller issued 30 consecutive zero commands. Eight holds were unfinished. This checks commands and sign presence. Wheel motion, lane ownership and duplicate stops require separate checks.
+
+At least one STOP was completed in 269/270 runs. The exception ended in a collision at step 205 on `ETH_large_loop` (67, 5701). This is episode coverage. It cannot tell us what fraction of visible tags the detector read.
+
+## Why did the car turn too far left?
+
+On `udem1_empty`, all three models left the lane from starts 742 and 2642. Steering through a T-junction and shifting left around a cone added up before the car had aligned with the exit. Some steering predictions also reversed abruptly. The simulator selects a reference curve by heading, so the recorded lateral error can jump when the reference changes. All six triggered the lateral limit. None was classified as wrong-way driving or an invalid pose. We kept the original scores.
+
+| The white curb across the junction | The cone near the exit |
 |---|---|
-| ![前向中心裁剪](../results/bplus/center.png) | ![宽幅视野右侧出现 STOP](../results/bplus/side.png) |
+| ![White curb at the T-junction](../results/bplus/curb.png) | ![Cone near the exit](../results/bplus/cone.png) |
 
-1. [相机适配](../scripts/bplus_camera.py) 每步仅渲染一次 1440×480 的针孔相机画面。保持垂直视场角 75°，水平视场角约 133°。中间 480×480 仍用于 B+ 的四帧输入、常规标签识别、红线感知和红线判定。原传感器仅有 480×480。扩大水平视野需要相应的光学条件，无法从已有窄视野图像重建。实机能否覆盖该角度尚未验证。
-2. [补充识别](../perception/side_stop.py) 仅在中心没有 STOP 时每三帧检查一次宽图的第 64–319 行，用修正的主点做 PnP。要求同一侧、同一标签编号在最多六帧内两次识别，距离变化小于 20 cm，水平位移小于 170 px，估距不超过 0.95 m。其他类别保持原检测路径。横向画幅试验同时改变了可见范围和补检逻辑，未独立估计两者的贡献。
-3. [审核记录](../results/bplus/stops.csv) 保留识别帧和触发帧。完整方案中 500 次触发有 299 次来自宽幅补检，全部能在证据帧附近 5 px 内匹配到正面 STOP 投影。1 次使用规则记忆中的近期识别。492 次完整执行了连续 30 帧零指令，8 次在回合结束时尚未完成。命令保持与物理轮速存在区别。投影匹配能确认标牌存在，无法确认车道归属或排除同一路牌的重复停车。
-4. 完整方案两批共 269/270 局完成至少一次 STOP。唯一没完成的是新增 `ETH_large_loop` 模型 67、起点 5701，在第 205 步碰撞终止。该比例是任务内停车覆盖率，不能代替逐帧检测召回率。
+[JunctionRecovery](../models/junction.py) projects the white curb onto the ground using camera pitch and height. After two consistent fits, if both steering and preview indicate a left turn, it estimates the turn radius, caps speed and limits extra steering for about 0.52 m. The projected base of an orange cone helps set clearance at the exit. The rule also fired 12 times on `4way`. It uses no map ID, start ID, simulator pose or true obstacle positions. Camera calibration, colors and motion scaling need checking under different conditions.
 
-## 路口越界
-
-原 `udem1_empty` 六次越界集中在 742、2642 两个起点的三个模型。进入 T 形路口后，车道预测的转向与绕锥桶的横移叠加，车身还没对齐出口就继续向左转。部分轨迹还出现预测转向突然反向。模拟器按车头方向选择路口参考曲线，切换参考曲线时横向误差会跳变。六次均触发横向边界判定，未标记为逆行或仿真器无效姿态。因此保留原越界计分，同时检查绕障后的真实碰撞记录。
-
-| 横向白色路缘 | 出口处的锥桶 |
-|---|---|
-| ![T 形路口](../results/bplus/curb.png) | ![出口障碍](../results/bplus/cone.png) |
-
-[转弯控制](../models/junction.py) 从中心图像提取横向白线，用相机俯角与高度将像素反投影到地面。连续两帧拟合通过且预瞄和转向都指向左侧时，按估计距离计算转弯半径。进入弯道后，在约 0.52 m 的行程内降低速度上限并限制额外转向。出口用橙色锥桶底部的投影修正绕行距离。这项规则在两批 4way 试验中也触发了 12 次。控制器不读取地图名、起点编号、模拟器位姿或障碍物真值。颜色阈值、相机标定和动作积分系数针对本轮仿真设置，换相机或光照后需要验证。
-
-| `udem1_empty` 原起点 | 通过 | 碰撞 | 越界 |
+| Original `udem1_empty` starts | Passes | Crashes | Lane exits |
 |---|---:|---:|---:|
-| 原 B+，75° | 15/27 | 0 | 6 |
-| 仅改变路口控制，75° | 21/27 | 0 | 0 |
-| 加入宽幅补检 | 21/27 | 0 | 0 |
+| B+ at 75° | 15/27 | 0 | 6 |
+| Junction control alone at 75° | 21/27 | 0 | 0 |
+| Add wide detection | 21/27 | 0 | 0 |
 
-原相机下 6 局越界全部转为通过。宽幅方案在这张图的 18 局新增起点上从 6 局通过提高到 9 局，3 局越界降至 0 局。剩余 9 局均有未完成的停车义务。下一步优先检查重复触发、红线制动过程和路标对应的实际车道。
+Junction control alone fixed all six exits. On the 18 additional runs here, the full version improved from six to nine passes and from three exits to zero. All nine remaining failures involved unfinished stops.
 
-## 复核与复现
+## Reproduce the comparison
 
-六张地图各使用原 9 个起点和新增 6 个起点，三组固定权重训练种子为 31、67、103。重新评估原版 270 局、完整方案 270 局、单独路口控制 27 局，合计 567 局。每个条件配对相同初始位姿，未把三个模型当作三个独立起点。配对区间按地图内起点重采样 10,000 次，保留所有模型重复。统计针对这些模型、地图和布局。原起点的每局控制中位数再取中位数从 10.03 ms 增至 14.61 ms，新增起点从 11.50 ms 增至 15.55 ms。模拟器按步等待动作，控制耗时为并行运行时的观测值，包含标牌检测与规则，排除渲染及仿真步进，不同批次的并发负载不同，不能将全部时间差归因于补检或据此推断实车延迟。
+Each map had nine original and six additional starts. We matched poses across seeds 31, 67 and 103. There were 270 runs per main version plus 27 junction-only runs, 567 in total. The 10,000 bootstrap samples resample starts within maps, keeping the three models together.
 
-[逐局记录](../results/bplus/episodes.csv) · [压缩逐帧审计数据](../results/bplus/audit.jsonl.gz) · [矢量图](../results/bplus/comparison.pdf) · [评估入口](../scripts/eval_bplus.py) · [统计脚本](../scripts/report_bplus.py)
+Median controller times rose from 10.03 to 14.61 ms on original starts and 11.50 to 15.55 ms on additional ones. These are medians of episode medians, including detection and rules but excluding rendering and simulator steps. Parallel workloads varied and the simulator waited for each action. These numbers do not estimate robot latency.
 
-在仓库根目录用项目 Python 环境复核存档。核对权重指纹、完整覆盖、原 B+ 逐局结果、初始位姿、评分、检测证据及停车指令。
+[Episodes](../results/bplus/episodes.csv) · [Frame archive](../results/bplus/audit.jsonl.gz) · [Vector plot](../results/bplus/comparison.pdf) · [Evaluation](../scripts/eval_bplus.py) · [Report code](../scripts/report_bplus.py)
+
+Check weights, starts, scores, detections and holds from the repository root.
 
 ```bash
 python -m unittest discover -s tests
@@ -65,7 +71,7 @@ python -m scripts.report_bplus
 python -m scripts.plot_bplus
 ```
 
-从模拟器重新运行需要本机 daffy 镜像 `duckietown-daffy-m4:v6`、Xvfb 和 Docker。以下示例使用空的输出目录。每个起始种子连续运行三局，保持重置顺序。可用 `BPLUS_MAPS` 缩小并发规模。
+For fresh runs, use Docker, Xvfb, the local `duckietown-daffy-m4:v6` image and empty output directories. Keep each three-episode reset sequence intact. Set `BPLUS_MAPS` to reduce concurrency.
 
 ```bash
 set -e
